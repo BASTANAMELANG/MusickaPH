@@ -11,7 +11,7 @@ import type { RepeatMode, StreamCandidate, Track } from '../types/music';
 
 interface UseAudioPlayerOptions {
   isTrackDownloaded?: (trackId: string) => boolean;
-  onPreviewFallback?: (track: Track) => void;
+  onPreviewFallback?: (track: Track, reason?: string) => void;
   onQueueEnded?: (lastTrack: Track) => Promise<Track[]>;
   onSleepTimerEnded?: () => void;
   offlineMode?: boolean;
@@ -361,7 +361,10 @@ export function useAudioPlayer(options: UseAudioPlayerOptions = {}) {
             }
             if (candidate.isPreview && previewNotifiedSessionRef.current !== sessionId) {
               previewNotifiedSessionRef.current = sessionId;
-              onPreviewFallbackRef.current?.(track);
+              const reason =
+                musicSource.getLastResolveFailureReason() ||
+                'All full-length stream mirrors failed to load';
+              onPreviewFallbackRef.current?.(track, reason);
             }
             finish(true);
           })

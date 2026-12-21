@@ -28,14 +28,9 @@ const AUDIUS_FALLBACK_HOSTS = [
 const PIPED_INSTANCES = [
   'https://api.piped.private.coffee',
   'https://pipedapi.ducks.party',
-  'https://pipedapi.in.projectsegfau.lt',
 ];
 
-const INVIDIOUS_INSTANCES = [
-  'https://inv.nadeko.net',
-  'https://invidious.nerdvpn.de',
-  'https://yewtu.be',
-];
+const INVIDIOUS_INSTANCES: string[] = [];
 
 // Note: Full-length audio stream resolution runs strictly server-side via /api/resolve-stream
 
@@ -1483,8 +1478,13 @@ class CompositeMusicSource {
     { candidates: StreamCandidate[]; fetchedAt: number }
   >();
   private inFlightStreamResolves = new Map<string, Promise<StreamCandidate[]>>();
+  private lastResolveFailureReason: string | null = null;
   private readonly STREAM_SESSION_KEY = 'musicka_stream_cache_v1';
   private readonly STREAM_CACHE_TTL_MS = 10 * 60 * 1000;
+
+  getLastResolveFailureReason(): string | null {
+    return this.lastResolveFailureReason;
+  }
 
   private readStreamSessionCache(): Record<
     string,
@@ -1744,10 +1744,26 @@ class CompositeMusicSource {
     try {
       const resolveEndpoint = resolveApiUrl(`/api/resolve-stream?${params.toString()}`);
       const res = await fetchWithTimeout(resolveEndpoint, 14000);
-      if (!res.ok) return [];
+      if (!res.ok) {
+        let detail = '';
+        try {
+          const errJson = (await res.json()) as { reason?: string; error?: string };
+          detail = (errJson.reason || errJson.error || '').trim();
+        } catch {
+          detail = res.status === 404 ? 'API endpoint not found (404)' : '';
+        }
+        const reason = detail
+          ? `/api/resolve-stream HTTP ${res.status}: ${detail}`
+          : `/api/resolve-stream failed (HTTP ${res.status})`;
+        this.lastResolveFailureReason = reason;
+        console.warn(`[musicSource] ${reason} for "${cleanTitle} - ${cleanArtist}"`);
+        return [];
+      }
       const json = (await res.json()) as {
         resolved?: boolean;
         streamUrl?: string | null;
+        reason?: string;
+        error?: string;
         candidates?: Array<{
           url?: string;
           directUrl?: string;
@@ -1816,8 +1832,24 @@ class CompositeMusicSource {
         });
       }
 
+      if (mapped.length > 0) {
+        this.lastResolveFailureReason = null;
+      } else {
+        const reason =
+          (json.reason || json.error || '').trim() ||
+          'No verified full-length match returned by /api/resolve-stream';
+        this.lastResolveFailureReason = reason;
+        console.warn(`[musicSource] ${reason} for "${cleanTitle} - ${cleanArtist}"`);
+      }
+
       return mapped;
-    } catch {
+    } catch (err) {
+      const reason =
+        err instanceof DOMException && err.name === 'AbortError'
+          ? 'Stream resolver timed out (14s)'
+          : `Stream resolver unreachable: ${err instanceof Error ? err.message : String(err)}`;
+      this.lastResolveFailureReason = reason;
+      console.warn(`[musicSource] ${reason} for "${cleanTitle} - ${cleanArtist}"`);
       return [];
     }
   }

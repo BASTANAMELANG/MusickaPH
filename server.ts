@@ -15,17 +15,14 @@ const __dirname = path.dirname(__filename);
 
 const PORT = 3000;
 const IS_PRODUCTION = process.env.NODE_ENV === 'production';
+const IS_VERCEL = Boolean(process.env.VERCEL);
 
 const PIPED_INSTANCES = [
   'https://api.piped.private.coffee',
   'https://pipedapi.ducks.party',
 ];
 
-const INVIDIOUS_INSTANCES = [
-  'https://inv.nadeko.net',
-  'https://invidious.nerdvpn.de',
-  'https://yewtu.be',
-];
+const INVIDIOUS_INSTANCES: string[] = [];
 
 const AUDIUS_APP_NAME = 'MusickaWebPlayer';
 const AUDIUS_HOSTS = [
@@ -70,7 +67,7 @@ const MIRROR_TIMEOUT_MS = 2000;
 const PROBE_TIMEOUT_MS = 2000;
 const YOUTUBE_FALLBACK_BUDGET_MS = 4500;
 const STRICT_DURATION_TOLERANCE_SEC = 10;
-const RELAXED_DURATION_TOLERANCE_SEC = 20;
+const RELAXED_DURATION_TOLERANCE_SEC = 35;
 
 interface ResolveCacheEntry {
   candidates: ResolvedStreamCandidate[];
@@ -311,22 +308,14 @@ const TRUSTED_MEDIA_HOST_SUFFIXES = [
   '.sndcdn.com',
   '.piped.video',
   '.piped.yt',
-  '.kavin.rocks',
   '.private.coffee',
   '.ducks.party',
-  '.adminforge.de',
-  '.reallyaweso.me',
-  '.tokhmi.xyz',
   '.privacy.com.de',
-  '.nadeko.net',
-  '.nerdvpn.de',
   '.f5.si',
-  '.yewtu.be',
   '.perditum.com',
   '.artemislena.eu',
   '.tiekoetter.com',
   '.chocolatemoo53.com',
-  '.melmac.space',
   '.fdn.fr',
   '.privacyredirect.com',
 ];
@@ -421,6 +410,11 @@ function registerProxyStream(
     return null;
   }
   allowDynamicMediaHost(upstreamUrl);
+  // On Vercel serverless functions, prefer stateless allowlisted /api/audio-proxy URLs for direct streams
+  // so playback never 404s when /api/resolve-stream and proxy requests hit different instances.
+  if (IS_VERCEL && kind === 'direct' && isSafeAllowlistedProxyUrl(upstreamUrl).ok) {
+    return `/api/audio-proxy?url=${encodeURIComponent(upstreamUrl)}`;
+  }
   pruneRegistry();
 
   // Reuse active ID if identical upstream URL is already registered
@@ -924,7 +918,8 @@ function evaluateTrackMatch(
     if (durationDiff <= 2) confidence += 10;
     else if (durationDiff <= 5) confidence += 8;
     else if (durationDiff <= 10) confidence += 6;
-    else if (durationDiff <= 15) confidence += 2;
+    else if (durationDiff <= 20) confidence += 3;
+    else if (durationDiff <= 35) confidence += 1;
   } else {
     confidence += 4;
   }
@@ -1270,8 +1265,12 @@ async function searchSoundCloudFullStreams(
   }
 
   try {
-    const searchUrl = `https://${scHost}/search/tracks?q=${encodeURIComponent(query)}&client_id=${encodeURIComponent(clientId)}&limit=10`;
-    const res = await fetchWithTimeout(searchUrl, { headers: { 'User-Agent': SOUNDCLOUD_UA } }, MIRROR_TIMEOUT_MS);
+    const searchUrl = `https://${scHost}/search/tracks?q=${encodeURIComponent(query)}&client_id=${encodeURIComponent(clientId)}&limit=18`;
+    const res = await fetchWithTimeout(
+      searchUrl,
+      { headers: { 'User-Agent': SOUNDCLOUD_UA, Referer: 'https://soundcloud.com/' } },
+      MIRROR_TIMEOUT_MS
+    );
     if (!res.ok) {
       console.log(`[resolve-stream][soundcloud] search FAIL -> HTTP ${res.status}`);
       if (res.status === 401 || res.status === 403) {
@@ -1710,9 +1709,8 @@ async function searchJioSaavnFullStreams(
   if (!query) return [];
 
   const primaryEndpoints = [
-    `https://jiosaavn-api-privatecvc2.vercel.app/search/songs?query=${encodeURIComponent(query)}&limit=10`,
-    `https://saavn.sumit.co/api/search/songs?query=${encodeURIComponent(query)}&limit=10`,
     `https://jiosavan-api-with-playlist.vercel.app/api/search/songs?query=${encodeURIComponent(query)}&limit=10`,
+    `https://saavn.sumit.co/api/search/songs?query=${encodeURIComponent(query)}&limit=10`,
   ];
 
   const fetchSaavnMirror = async (url: string, timeoutMs: number, nonFatal = false): Promise<SaavnSongItem[]> => {
@@ -1757,13 +1755,14 @@ async function searchJioSaavnFullStreams(
   };
 
   const collectRankedMatches = (lists: SaavnSongItem[][]) => {
-    const out: Array<{
+    const strictOut: Array<{
       title: string;
       artist: string;
       duration: number;
       score: number;
       urls: string[];
     }> = [];
+    const relaxedOut: typeof strictOut = [];
 
     for (const list of lists) {
       for (const item of list) {
@@ -1778,8 +1777,10 @@ async function searchJioSaavnFullStreams(
             ? item.duration
             : Number.parseInt(String(item.duration || '0'), 10);
 
-        if (!rawName || !Array.isArray(item.downloadUrl) || item.downloadUrl.length === 0) continue;
-        const evalResult = matchesSongIdentityForFullStream(
+        if (!rawName || dur < MIN_FULL_STREAM_DURATION_SEC || !Array.isArray(item.downloadUrl) || item.downloadUrl.length === 0) {
+          continue;
+        }
+        const strictEval = matchesSongIdentityForFullStream(
           rawName,
           rawArtist,
           dur,
@@ -1788,14 +1789,29 @@ async function searchJioSaavnFullStreams(
           duration,
           STRICT_DURATION_TOLERANCE_SEC
         );
-        if (!evalResult.accepted) {
-          if (evalResult.titleMatched && !evalResult.artistMatched) {
+        const isRelaxedMatch =
+          !strictEval.accepted &&
+          strictEval.reason === 'duration_mismatch' &&
+          strictEval.titleMatched &&
+          strictEval.artistMatched &&
+          matchesSongIdentityForFullStream(
+            rawName,
+            rawArtist,
+            dur,
+            cleanTitle,
+            cleanArtist,
+            duration,
+            RELAXED_DURATION_TOLERANCE_SEC
+          ).accepted;
+
+        if (!strictEval.accepted && !isRelaxedMatch) {
+          if (strictEval.titleMatched && !strictEval.artistMatched) {
             console.log(
               `[resolve-stream][jiosaavn] REJECT wrong-artist "${rawName}" by "${rawArtist}" (${dur}s) for "${cleanTitle} - ${cleanArtist}"`
             );
-          } else if (evalResult.titleMatched && evalResult.artistMatched && !evalResult.durationOk) {
+          } else if (strictEval.titleMatched && strictEval.artistMatched && !strictEval.durationOk) {
             console.log(
-              `[resolve-stream][jiosaavn] REJECT duration mismatch "${rawName}" by "${rawArtist}" (${dur}s vs ${duration}s, diff=${evalResult.durationDiff}s)`
+              `[resolve-stream][jiosaavn] REJECT duration mismatch "${rawName}" by "${rawArtist}" (${dur}s vs ${duration}s, diff=${strictEval.durationDiff}s)`
             );
           }
           continue;
@@ -1821,31 +1837,36 @@ async function searchJioSaavnFullStreams(
           cleanArtist,
           duration
         );
-        out.push({
+        const entry = {
           title: rawName,
           artist: rawArtist,
           duration: dur,
           score,
           urls: orderedDownloads.map((d) => d.url),
-        });
+        };
+        if (strictEval.accepted) {
+          strictOut.push(entry);
+        } else {
+          console.log(
+            `[resolve-stream][jiosaavn] ACCEPT relaxed duration (${dur}s vs ${duration}s, diff=${strictEval.durationDiff}s) for verified "${rawName}" by "${rawArtist}"`
+          );
+          relaxedOut.push(entry);
+        }
       }
     }
-    return out;
+    return strictOut.length > 0 ? strictOut : relaxedOut;
   };
 
-  // Race primary JioSaavn mirrors with 2s timeout each; take the first mirror with a valid identity match immediately
+  // Query primary endpoint (jiosavan-api-with-playlist) first because it has strong OPM coverage;
+  // fall back to saavn.sumit.co if primary misses or fails.
   let rankedMatches: ReturnType<typeof collectRankedMatches> = [];
-  try {
-    rankedMatches = await Promise.any(
-      primaryEndpoints.map(async (url) => {
-        const items = await fetchSaavnMirror(url, MIRROR_TIMEOUT_MS, false);
-        const matches = collectRankedMatches([items]);
-        if (matches.length === 0) throw new Error('No match on mirror');
-        return matches;
-      })
-    );
-  } catch {
-    rankedMatches = [];
+  for (const endpoint of primaryEndpoints) {
+    const items = await fetchSaavnMirror(endpoint, MIRROR_TIMEOUT_MS + 800, endpoint !== primaryEndpoints[0]);
+    const matches = collectRankedMatches([items]);
+    if (matches.length > 0) {
+      rankedMatches = matches;
+      break;
+    }
   }
 
   rankedMatches.sort((a, b) => b.score - a.score);
@@ -1900,20 +1921,14 @@ async function searchJioSaavnFullStreams(
     };
   };
 
-  try {
-    const firstVerified = await Promise.any(
-      topUrls.map(async (item) => {
-        const ok = await probeStreamFormat({ url: item.url, mimeType: 'audio/mp4', bitrate: 320000 });
-        if (!ok) throw new Error('Probe failed');
-        const cand = buildCandidate(item, ok);
-        if (!cand) throw new Error('Proxy register failed');
-        return cand;
-      })
-    );
-    return [firstVerified];
-  } catch {
-    return [];
-  }
+  const probed = await Promise.all(
+    topUrls.slice(0, 3).map(async (item) => {
+      const ok = await probeStreamFormat({ url: item.url, mimeType: 'audio/mp4', bitrate: 320000 });
+      if (!ok) return null;
+      return buildCandidate(item, ok);
+    })
+  );
+  return probed.filter((c): c is ResolvedStreamCandidate => Boolean(c)).slice(0, 2);
 }
 
 function collectVideoRenderersFromJson(node: unknown, out: SearchMatchCandidate[]): void {
@@ -2520,13 +2535,19 @@ function sortCandidatesByPriority(candidates: ResolvedStreamCandidate[]): Resolv
   });
 }
 
-async function resolveStreamsServerSide(params: {
+interface ResolveStreamsResult {
+  candidates: ResolvedStreamCandidate[];
+  reason?: string;
+  diagnostics?: Record<string, string>;
+}
+
+async function resolveStreamsWithDiagnostics(params: {
   title: string;
   artist: string;
   duration: number;
   videoId?: string | null;
   quality?: 'high' | 'saver';
-}): Promise<ResolvedStreamCandidate[]> {
+}): Promise<ResolveStreamsResult> {
   const { title, artist, duration, videoId, quality = 'high' } = params;
   const cacheKey = videoId
     ? `vid::${videoId}`
@@ -2539,7 +2560,10 @@ async function resolveStreamsServerSide(params: {
     if (Date.now() - cached.fetchedAt < ttl) {
       if (cached.negative) {
         console.log(`[resolve-stream] CACHE HIT (negative) for "${title} - ${artist}"`);
-        return [];
+        return {
+          candidates: [],
+          reason: 'No verified full-length stream match found (cached)',
+        };
       }
       const activeCandidates = cached.candidates.filter((c) => {
         const match = c.url.match(/^\/api\/stream-proxy\?id=([a-f0-9]{32})$/);
@@ -2547,7 +2571,7 @@ async function resolveStreamsServerSide(params: {
         return proxyStreamRegistry.has(match[1]);
       });
       if (activeCandidates.length > 0) {
-        return sortCandidatesByPriority(activeCandidates);
+        return { candidates: sortCandidatesByPriority(activeCandidates) };
       }
     }
     resolveResponseCache.delete(cacheKey);
@@ -2578,11 +2602,14 @@ async function resolveStreamsServerSide(params: {
     if (results.length > 0) {
       const sorted = sortCandidatesByPriority(results);
       resolveResponseCache.set(cacheKey, { candidates: sorted, fetchedAt: Date.now() });
-      return sorted;
+      return { candidates: sorted };
     }
     // If YouTube mirrors blocked anonymous playback for this videoId, fall through to title/artist full-stream sources
     if (!title || title === 'Track') {
-      return [];
+      return {
+        candidates: [],
+        reason: 'YouTube mirror streams returned no playable formats for this videoId',
+      };
     }
   }
 
@@ -2628,11 +2655,35 @@ async function resolveStreamsServerSide(params: {
     resolveResponseCache.set(cacheKey, { candidates: merged, fetchedAt: Date.now() });
   };
 
-  const saavnPromise = searchJioSaavnFullStreams(title, artist, duration, quality).catch(() => [] as ResolvedStreamCandidate[]);
-  const scPromise = searchSoundCloudFullStreams(title, artist, duration).catch(() => [] as ResolvedStreamCandidate[]);
+  const diagnostics: Record<string, string> = {};
+  const saavnPromise = searchJioSaavnFullStreams(title, artist, duration, quality)
+    .then((list) => {
+      diagnostics.jiosaavn = list.length > 0 ? `matched:${list.length}` : 'no verified match';
+      return list;
+    })
+    .catch((err) => {
+      diagnostics.jiosaavn = `error:${err instanceof Error ? err.message : String(err)}`;
+      return [] as ResolvedStreamCandidate[];
+    });
+  const scPromise = searchSoundCloudFullStreams(title, artist, duration)
+    .then((list) => {
+      diagnostics.soundcloud = list.length > 0 ? `matched:${list.length}` : 'no verified match';
+      return list;
+    })
+    .catch((err) => {
+      diagnostics.soundcloud = `error:${err instanceof Error ? err.message : String(err)}`;
+      return [] as ResolvedStreamCandidate[];
+    });
   const audiusPromise = searchAudiusExact(title, artist, duration)
     .then(normalizeAudius)
-    .catch(() => [] as ResolvedStreamCandidate[]);
+    .then((list) => {
+      diagnostics.audius = list.length > 0 ? `matched:${list.length}` : 'no verified match';
+      return list;
+    })
+    .catch((err) => {
+      diagnostics.audius = `error:${err instanceof Error ? err.message : String(err)}`;
+      return [] as ResolvedStreamCandidate[];
+    });
 
   const fastWinner = await new Promise<ResolvedStreamCandidate[]>((resolve) => {
     let settled = false;
@@ -2668,7 +2719,7 @@ async function resolveStreamsServerSide(params: {
   });
 
   if (fastWinner.length > 0) {
-    return fastWinner;
+    return { candidates: fastWinner, diagnostics };
   }
 
   // 2. Fallback to YouTube mirrors with a strict global budget so unresolvable songs fail fast
@@ -2725,20 +2776,28 @@ async function resolveStreamsServerSide(params: {
   const prioritized = sortCandidatesByPriority(results);
 
   if (prioritized.length === 0) {
+    diagnostics.youtube = 'no playable formats (Piped mirrors returned 500)';
     await searchDeezerDiagnostic(title, artist);
     console.log(`[resolve-stream] NO FULL STREAM FOUND for "${title} - ${artist}" (${duration}s) -> negative cached 2m`);
     resolveResponseCache.set(cacheKey, { candidates: [], fetchedAt: Date.now(), negative: true });
-  } else {
-    console.log(
-      `[resolve-stream] SUCCESS "${title} - ${artist}" -> ${prioritized.length} candidate(s), top=${prioritized[0].source} (conf=${prioritized[0].matchConfidence ?? 0}, ${prioritized[0].duration}s, ${prioritized[0].mimeType}, 206=${Boolean(prioritized[0].verified206)})`
-    );
-    resolveResponseCache.set(cacheKey, { candidates: prioritized, fetchedAt: Date.now() });
+    const summary = Object.entries(diagnostics)
+      .map(([k, v]) => `${k}: ${v}`)
+      .join('; ');
+    return {
+      candidates: [],
+      reason: `No verified full-length match (${summary || 'all providers missed'})`,
+      diagnostics,
+    };
   }
 
-  return prioritized;
+  console.log(
+    `[resolve-stream] SUCCESS "${title} - ${artist}" -> ${prioritized.length} candidate(s), top=${prioritized[0].source} (conf=${prioritized[0].matchConfidence ?? 0}, ${prioritized[0].duration}s, ${prioritized[0].mimeType}, 206=${Boolean(prioritized[0].verified206)})`
+  );
+  resolveResponseCache.set(cacheKey, { candidates: prioritized, fetchedAt: Date.now() });
+  return { candidates: prioritized, diagnostics };
 }
 
-async function createServer() {
+export function createApiApp() {
   const app = express();
   app.set('trust proxy', 1);
 
@@ -2815,7 +2874,7 @@ async function createServer() {
 
     try {
       const startedAt = Date.now();
-      const candidates = await resolveStreamsServerSide({
+      const { candidates, reason, diagnostics } = await resolveStreamsWithDiagnostics({
         title: rawTitle || 'Track',
         artist: rawArtist,
         duration,
@@ -2824,8 +2883,15 @@ async function createServer() {
       });
 
       if (candidates.length === 0) {
-        console.log(`[resolve-stream] DONE (${Date.now() - startedAt}ms) resolved=false`);
-        res.json({ resolved: false, streamUrl: null, candidates: [] });
+        const failureReason = reason || 'No verified full-length stream match found';
+        console.log(`[resolve-stream] DONE (${Date.now() - startedAt}ms) resolved=false reason="${failureReason}"`);
+        res.json({
+          resolved: false,
+          streamUrl: null,
+          candidates: [],
+          reason: failureReason,
+          diagnostics: diagnostics || {},
+        });
         return;
       }
 
@@ -2838,11 +2904,13 @@ async function createServer() {
         candidates,
       });
     } catch (err) {
-      console.log(`[resolve-stream] ERROR -> ${err instanceof Error ? err.message : String(err)}`);
+      const errMsg = err instanceof Error ? err.message : String(err);
+      console.log(`[resolve-stream] ERROR -> ${errMsg}`);
       res.status(502).json({
         resolved: false,
         streamUrl: null,
         candidates: [],
+        reason: `Stream resolver error: ${errMsg}`,
         error: 'Failed to resolve full-length stream server-side',
       });
     }
@@ -3114,6 +3182,12 @@ async function createServer() {
     }
   });
 
+  return app;
+}
+
+async function createServer() {
+  const app = createApiApp();
+
   if (!IS_PRODUCTION) {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
@@ -3179,4 +3253,6 @@ async function createServer() {
   });
 }
 
-void createServer();
+if (!IS_VERCEL) {
+  void createServer();
+}

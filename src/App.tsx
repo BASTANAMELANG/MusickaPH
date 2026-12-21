@@ -318,9 +318,9 @@ export default function App() {
     crossfadeSeconds: playerPrefs.crossfadeSeconds,
     equalizerEnabled: playerPrefs.equalizerEnabled,
     equalizerBands: playerPrefs.equalizerBands,
-    onPreviewFallback: (track) =>
+    onPreviewFallback: (track, reason) =>
       showToast(
-        `Full stream sources unavailable for "${track.title}" — playing 30s preview.`,
+        `30s preview for "${track.title}" — ${reason || 'no full-length stream available'}.`,
         'Pick Stream',
         () => handlePickStreamInYouTubeMusic(track)
       ),
