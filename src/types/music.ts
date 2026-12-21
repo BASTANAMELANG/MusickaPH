@@ -5,7 +5,17 @@ export type SearchSourceFilter = 'all' | 'youtube' | 'audius';
 export interface StreamCandidate {
   url: string;
   isPreview: boolean;
-  source: 'jiosaavn' | 'soundcloud' | 'audius' | 'youtube' | 'itunes-preview' | 'offline';
+  source:
+    | 'jiosaavn'
+    | 'soundcloud'
+    | 'audius'
+    | 'youtube'
+    | 'piped'
+    | 'invidious'
+    | 'jamendo'
+    | 'internetarchive'
+    | 'itunes-preview'
+    | 'offline';
   title?: string;
   artist?: string;
   duration?: number;
