@@ -147,21 +147,21 @@ test('does not reject normal-duration tracks for ordinary title terms', async ()
     if (url.hostname === 'piped.test' && url.pathname === '/base/search') {
       return jsonResponse([{
         url: '/watch?v=abcdefghijk',
-        title: 'Radio Mix Remix Version Album Live',
+        title: 'Radio Remix Version Live',
         uploaderName: 'Artist',
         duration: 230,
       }]);
     }
     if (url.hostname === 'piped.test' && url.pathname === '/base/streams/abcdefghijk') {
       return jsonResponse({
-        title: 'Radio Mix Remix Version Album Live',
+        title: 'Radio Remix Version Live',
         uploader: 'Artist',
         duration: 230,
         audioStreams: [{ url: 'https://rr1.googlevideo.com/videoplayback', mimeType: 'audio/mp4' }],
       });
     }
     return emptyProviderResponse(url);
-  }, 'Radio Mix Remix Version Album Live', 'Artist', 205);
+  }, 'Radio Remix Version Live', 'Artist', 205);
   try {
     const diagnostics = result.body.diagnostics as Record<string, string>;
     assert.equal(result.body.resolved, true);
@@ -171,8 +171,8 @@ test('does not reject normal-duration tracks for ordinary title terms', async ()
   }
 });
 
-test('uses a strict 600-second compilation duration threshold', async () => {
-  for (const [duration, expectedResolved] of [[600, true], [601, false]] as const) {
+test('uses a strict 900-second compilation duration threshold', async () => {
+  for (const [duration, expectedResolved] of [[900, true], [901, false]] as const) {
     const result = await resolveWith(async (url) => {
       if (url.hostname === 'piped.test' && url.pathname === '/base/search') {
         return jsonResponse([{
@@ -196,15 +196,15 @@ test('uses a strict 600-second compilation duration threshold', async () => {
       const diagnostics = result.body.diagnostics as Record<string, string>;
       assert.equal(result.body.resolved, expectedResolved);
       if (expectedResolved) assert.match(diagnostics.piped, /^matched:/);
-      else assert.equal(diagnostics.piped, 'filtered_compilation: Song (601s)');
+      else assert.equal(diagnostics.piped, 'filtered_compilation: Song (901s)');
     } finally {
       result.restore();
     }
   }
 });
 
-test('filters the explicit compilation phrases at normal durations', async () => {
-  for (const phrase of ['Nonstop', 'DJ Set', '1 Hour', '2 Hours', 'Playlist', 'Megamix']) {
+test('filters explicit mix, album, and one-hour titles at normal durations', async () => {
+  for (const phrase of ['Mix', 'Album', '1 Hour', '1-Hour', 'Mixtape', 'Megamix']) {
     const title = `Song ${phrase}`;
     const result = await resolveWith(async (url) => {
       if (url.hostname === 'piped.test' && url.pathname === '/base/search') {
@@ -223,6 +223,104 @@ test('filters the explicit compilation phrases at normal durations', async () =>
     } finally {
       result.restore();
     }
+  }
+});
+
+test('keeps short-duration JioSaavn mismatches as lower-scored candidates with diagnostics', async () => {
+  const result = await resolveWith(async (url) => {
+    if (url.hostname === 'jiosavan-api-with-playlist.vercel.app' || url.hostname === 'saavn.sumit.co') {
+      return jsonResponse({
+        data: {
+          results: [{
+            name: 'Song',
+            primaryArtists: 'Artist',
+            duration: '140',
+            downloadUrl: [{ quality: '320kbps', url: 'https://aac.saavncdn.com/707/song.mp4' }],
+          }],
+        },
+      });
+    }
+    return emptyProviderResponse(url);
+  });
+  try {
+    const diagnostics = result.body.diagnostics as Record<string, string>;
+    const candidates = result.body.candidates as Array<{ source: string; duration: number; matchConfidence: number }>;
+    assert.equal(result.body.resolved, true);
+    assert.equal(candidates[0].source, 'jiosaavn');
+    assert.equal(candidates[0].duration, 140);
+    assert.ok(candidates[0].matchConfidence < 90);
+    assert.match(diagnostics.jiosaavn, /duration_mismatch: 140s vs 210s \(delta 70s\)/);
+  } finally {
+    result.restore();
+  }
+});
+
+test('does not reject full tracks when the requested duration is at most 35 seconds', async () => {
+  for (const targetDuration of [0, 20, 35]) {
+    const result = await resolveWith(async (url) => {
+      if (url.hostname === 'jiosavan-api-with-playlist.vercel.app' || url.hostname === 'saavn.sumit.co') {
+        return jsonResponse({
+          data: {
+            results: [{
+              name: 'Song',
+              primaryArtists: 'Artist',
+              duration: '210',
+              downloadUrl: [{ quality: '320kbps', url: 'https://aac.saavncdn.com/707/song.mp4' }],
+            }],
+          },
+        });
+      }
+      return emptyProviderResponse(url);
+    }, 'Song', 'Artist', targetDuration);
+    try {
+      const diagnostics = result.body.diagnostics as Record<string, string>;
+      const candidates = result.body.candidates as Array<{ source: string; duration: number }>;
+      assert.equal(result.body.resolved, true);
+      assert.equal(candidates[0].source, 'jiosaavn');
+      assert.equal(candidates[0].duration, 210);
+      assert.doesNotMatch(diagnostics.jiosaavn, /duration_mismatch/);
+    } finally {
+      result.restore();
+    }
+  }
+});
+
+test('reports candidate duration and delta for a SoundCloud duration mismatch', async () => {
+  const result = await resolveWith(async (url) => {
+    if (url.hostname === 'soundcloud.com' && url.pathname === '/discover') {
+      return new Response('<script src="https://a-v2.sndcdn.com/assets/app.js"></script>', {
+        headers: { 'content-type': 'text/html' },
+      });
+    }
+    if (url.hostname === 'a-v2.sndcdn.com') {
+      return new Response('client_id:"0123456789abcdef0123456789abcdef"');
+    }
+    if (url.hostname === 'api-v2.soundcloud.com' && url.pathname === '/search/tracks') {
+      return jsonResponse({
+        collection: [{
+          title: 'Song',
+          duration: 140_000,
+          streamable: true,
+          user: { username: 'Artist' },
+          media: { transcodings: [{ url: 'https://api-v2.soundcloud.com/media/1/stream', format: { protocol: 'progressive' } }] },
+        }],
+      });
+    }
+    if (url.hostname === 'api-v2.soundcloud.com' && url.pathname === '/media/1/stream') {
+      return jsonResponse({ url: 'https://cf-media.sndcdn.com/song.mp3' });
+    }
+    return emptyProviderResponse(url);
+  });
+  try {
+    const diagnostics = result.body.diagnostics as Record<string, string>;
+    const candidates = result.body.candidates as Array<{ source: string; duration: number; matchConfidence: number }>;
+    assert.equal(result.body.resolved, true);
+    assert.equal(candidates[0].source, 'soundcloud');
+    assert.equal(candidates[0].duration, 140);
+    assert.ok(candidates[0].matchConfidence < 90);
+    assert.match(diagnostics.soundcloud, /duration_mismatch: 140s vs 210s \(delta 70s\)/);
+  } finally {
+    result.restore();
   }
 });
 
