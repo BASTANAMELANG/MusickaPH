@@ -91,6 +91,14 @@ function cleanText(value: string): string {
     .trim();
 }
 
+function providerSearchQuery(title: string, artist: string): string {
+  const searchTitle = cleanText(title)
+    .replace(/\s*(?:[-–—]\s*)?[\[(]?(?:radio|album|single|extended|original|remaster(?:ed)?)\s+(?:version|edit|mix)[\])]?\s*$/i, '')
+    .replace(/\s+version\s*$/i, '')
+    .trim();
+  return `${cleanText(artist)} ${searchTitle}`.trim();
+}
+
 function normalizeKey(value: string): string {
   return cleanText(value).toLowerCase().replace(/[^a-z0-9]/g, '');
 }
@@ -421,7 +429,7 @@ async function searchJioSaavn(
   duration: number,
   quality: 'high' | 'saver'
 ): Promise<ProviderResult> {
-  const query = `${cleanText(artist)} ${cleanText(title)}`.trim();
+  const query = providerSearchQuery(title, artist);
   if (!query) return { candidates: [], diagnostic: 'empty_query' };
   const endpoints = [
     'https://jiosavan-api-with-playlist.vercel.app/api/search/songs',
@@ -648,7 +656,7 @@ async function getSoundCloudClientId(): Promise<{ clientId: string | null; diagn
 }
 
 async function searchSoundCloud(title: string, artist: string, duration: number): Promise<ProviderResult> {
-  const query = `${cleanText(artist)} ${cleanText(title)}`.trim();
+  const query = providerSearchQuery(title, artist);
   if (!query) return { candidates: [], diagnostic: 'empty_query' };
   const { clientId, diagnostic } = await getSoundCloudClientId();
   if (!clientId) return { candidates: [], diagnostic };

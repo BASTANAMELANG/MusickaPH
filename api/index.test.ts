@@ -339,13 +339,13 @@ test('selects a later SoundCloud result and reports all rejected candidates', as
       assert.equal(url.searchParams.get('limit'), '18');
       return jsonResponse({
         collection: [
-          { title: 'Iris [1 Hour]', duration: 3_730_000, streamable: true, user: { username: 'Goo Goo Dolls' } },
-          { title: 'Iris', duration: 290_000, streamable: true, user: { username: 'Wrong Artist' } },
-          { title: 'Iris', duration: 290_000, streamable: true, user: { username: 'Goo Goo Dolls' } },
-          { title: 'Iris', duration: 290_000, streamable: true, user: { username: 'Goo Goo Dolls' } },
-          { title: 'Iris', duration: 290_000, streamable: true, user: { username: 'Goo Goo Dolls' } },
+          { title: 'Iris (Radio Version) [1 Hour]', duration: 3_730_000, streamable: true, user: { username: 'Goo Goo Dolls' } },
+          { title: 'Iris (Radio Version)', duration: 290_000, streamable: true, user: { username: 'Wrong Artist' } },
+          { title: 'Iris (Radio Version)', duration: 290_000, streamable: true, user: { username: 'Goo Goo Dolls' } },
+          { title: 'Iris (Radio Version)', duration: 290_000, streamable: true, user: { username: 'Goo Goo Dolls' } },
+          { title: 'Iris (Radio Version)', duration: 290_000, streamable: true, user: { username: 'Goo Goo Dolls' } },
           {
-            title: 'Iris',
+            title: 'Iris (Radio Version)',
             duration: 290_000,
             streamable: true,
             user: { username: 'Goo Goo Dolls' },
@@ -358,7 +358,7 @@ test('selects a later SoundCloud result and reports all rejected candidates', as
       return jsonResponse({ url: 'https://cf-media.sndcdn.com/iris.mp3' });
     }
     return emptyProviderResponse(url);
-  }, 'Iris', 'Goo Goo Dolls', 290);
+  }, 'Iris (Radio Version)', 'Goo Goo Dolls', 290);
   try {
     const diagnostics = result.body.diagnostics as Record<string, string>;
     const candidates = result.body.candidates as Array<{ source: string; directUrl?: string }>;
@@ -453,18 +453,18 @@ test('searches JioSaavn with the artist followed by the title', async () => {
       return jsonResponse({
         data: {
           results: query === 'Artist Song'
-            ? [{ name: 'Song', primaryArtists: 'Artist', duration: '210', downloadUrl: [{ quality: '320kbps', url: 'https://aac.saavncdn.com/707/song.mp4' }] }]
+            ? [{ name: 'Song (Radio Version)', primaryArtists: 'Artist', duration: '210', downloadUrl: [{ quality: '320kbps', url: 'https://aac.saavncdn.com/707/song.mp4' }] }]
             : [],
         },
       });
     }
     return emptyProviderResponse(url);
-  });
+  }, 'Song (Radio Version)', 'Artist', 210);
   try {
     const diagnostics = result.body.diagnostics as Record<string, string>;
     const candidates = result.body.candidates as Array<{ source: string }>;
     assert.deepEqual(queries, ['Artist Song', 'Artist Song']);
-    assert.equal(result.body.resolved, true);
+    assert.equal(result.body.resolved, true, JSON.stringify(diagnostics));
     assert.equal(candidates[0].source, 'jiosaavn');
     assert.match(diagnostics.jiosaavn, /^matched:/);
   } finally {
