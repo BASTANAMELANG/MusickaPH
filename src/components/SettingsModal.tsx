@@ -8,6 +8,7 @@ import {
   HardDrive,
   Instagram,
   Keyboard,
+  RefreshCw,
   Sliders,
   SlidersHorizontal,
   Upload,
@@ -15,6 +16,7 @@ import {
   X,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import type { InstalledAppVersion } from '../services/appUpdate';
 import { SUPABASE_SCHEMA_SQL } from '../services/database';
 import { getPresetLabel } from '../services/equalizer';
 import type {
@@ -45,6 +47,11 @@ interface SettingsModalProps {
   onSyncNow: () => Promise<void>;
   onExportJson: () => Promise<void>;
   onImportJson: (file: File) => Promise<void>;
+  appVersion: InstalledAppVersion;
+  isCheckingUpdate: boolean;
+  updateStatusMessage: string | null;
+  updateStatusTone: 'neutral' | 'success' | 'error' | null;
+  onCheckForUpdates: () => Promise<void>;
 }
 
 const TABS: Array<{ id: SettingsTab; label: string }> = [
@@ -70,6 +77,11 @@ export function SettingsModal({
   onSyncNow,
   onExportJson,
   onImportJson,
+  appVersion,
+  isCheckingUpdate,
+  updateStatusMessage,
+  updateStatusTone,
+  onCheckForUpdates,
 }: SettingsModalProps) {
   const [activeTab, setActiveTab] = useState<SettingsTab>('playback');
   const [url, setUrl] = useState(supabaseConfig.url);
@@ -371,6 +383,37 @@ export function SettingsModal({
               )}
 
               <PWAInstallButton />
+
+              <div className="rounded-2xl bg-[#1A1A1A] border border-white/[0.07] px-4 py-3.5 flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="text-xs font-medium text-white">App Updates</div>
+                  <div className="text-[11px] text-[#9CA3AF] font-mono-num">
+                    v{appVersion.versionName} (Build {appVersion.versionCode})
+                  </div>
+                  {updateStatusMessage && (
+                    <div
+                      className={`mt-1 text-[11px] ${
+                        updateStatusTone === 'success'
+                          ? 'text-emerald-300'
+                          : updateStatusTone === 'error'
+                            ? 'text-amber-300'
+                            : 'text-zinc-300'
+                      }`}
+                    >
+                      {updateStatusMessage}
+                    </div>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  disabled={isCheckingUpdate}
+                  onClick={() => void onCheckForUpdates()}
+                  className="px-3.5 py-1.5 rounded-full bg-white/[0.08] hover:bg-white/[0.14] disabled:opacity-60 border border-white/[0.08] text-[11px] font-semibold text-white flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+                >
+                  <RefreshCw size={12} className={isCheckingUpdate ? 'animate-spin' : ''} />
+                  <span>{isCheckingUpdate ? 'Checking...' : 'Check for updates'}</span>
+                </button>
+              </div>
             </section>
           )}
 

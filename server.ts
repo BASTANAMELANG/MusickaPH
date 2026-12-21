@@ -25,7 +25,6 @@ const INVIDIOUS_INSTANCES = [
   'https://inv.nadeko.net',
   'https://invidious.nerdvpn.de',
   'https://yewtu.be',
-  'https://iv.melmac.space',
 ];
 
 const AUDIUS_APP_NAME = 'MusickaWebPlayer';

@@ -23,9 +23,17 @@ import { SearchView } from './components/SearchView';
 import { SettingsModal } from './components/SettingsModal';
 import { ShortcutsModal } from './components/ShortcutsModal';
 import { Sidebar } from './components/Sidebar';
+import { UpdateModal } from './components/UpdateModal';
 import { useAudioPlayer } from './hooks/useAudioPlayer';
 import { useDownloads } from './hooks/useDownloads';
 import { useLibrary } from './hooks/useLibrary';
+import {
+  type AppUpdateManifest,
+  checkForAppUpdate,
+  getInstalledAppVersion,
+  getWebFallbackVersion,
+  type InstalledAppVersion,
+} from './services/appUpdate';
 import {
   getListeningStats,
   recordListeningSeconds,
@@ -126,11 +134,72 @@ export default function App() {
   } | null>(null);
   const [listeningStats, setListeningStats] = useState<ListeningStats>(() => getListeningStats());
   const [playerPrefs, setPlayerPrefs] = useState<PlayerPreferences>(() => readPlayerPreferences());
+  const [installedVersion, setInstalledVersion] = useState<InstalledAppVersion>(() =>
+    getWebFallbackVersion()
+  );
+  const [updateManifest, setUpdateManifest] = useState<AppUpdateManifest | null>(null);
+  const [updateModalOpen, setUpdateModalOpen] = useState(false);
+  const [isCheckingUpdate, setIsCheckingUpdate] = useState(false);
+  const [updateStatusMessage, setUpdateStatusMessage] = useState<string | null>(null);
+  const [updateStatusTone, setUpdateStatusTone] = useState<'neutral' | 'success' | 'error' | null>(
+    null
+  );
   const mainScrollRef = useRef<HTMLElement>(null);
   const homeScrollTopRef = useRef(0);
 
   const handleUpdatePrefs = useCallback((next: PlayerPreferences) => {
     setPlayerPrefs(writePlayerPreferences(next));
+  }, []);
+
+  const handleCheckForUpdates = useCallback(async () => {
+    setIsCheckingUpdate(true);
+    setUpdateStatusMessage(null);
+    setUpdateStatusTone(null);
+    try {
+      const result = await checkForAppUpdate();
+      setInstalledVersion(result.current);
+
+      if (result.status === 'update-available') {
+        setUpdateManifest(result.manifest);
+        setUpdateModalOpen(true);
+        setUpdateStatusMessage(`Update v${result.manifest.versionName} is available.`);
+        setUpdateStatusTone('neutral');
+      } else if (result.status === 'up-to-date') {
+        setUpdateStatusMessage(`You're up to date (v${result.current.versionName}).`);
+        setUpdateStatusTone('success');
+      } else {
+        setUpdateStatusMessage(result.message);
+        setUpdateStatusTone('error');
+      }
+    } finally {
+      setIsCheckingUpdate(false);
+    }
+  }, []);
+
+  // Non-blocking launch check for APK updates via remote version.json manifest
+  useEffect(() => {
+    let cancelled = false;
+    void getInstalledAppVersion().then((ver) => {
+      if (!cancelled) setInstalledVersion(ver);
+    });
+
+    const timer = setTimeout(() => {
+      void checkForAppUpdate().then((result) => {
+        if (cancelled) return;
+        setInstalledVersion(result.current);
+        if (result.status === 'update-available') {
+          setUpdateManifest(result.manifest);
+          setUpdateModalOpen(true);
+          setUpdateStatusMessage(`Update v${result.manifest.versionName} is available.`);
+          setUpdateStatusTone('neutral');
+        }
+      });
+    }, 900);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
   }, []);
 
   const syncHash = useCallback((nav: NavSection, replay: boolean) => {
@@ -901,6 +970,19 @@ export default function App() {
         onSyncNow={library.syncNow}
         onExportJson={library.exportBackupJson}
         onImportJson={library.importBackupJson}
+        appVersion={installedVersion}
+        isCheckingUpdate={isCheckingUpdate}
+        updateStatusMessage={updateStatusMessage}
+        updateStatusTone={updateStatusTone}
+        onCheckForUpdates={handleCheckForUpdates}
+      />
+
+      {/* In-App APK Update Modal */}
+      <UpdateModal
+        open={updateModalOpen}
+        currentVersion={installedVersion}
+        manifest={updateManifest}
+        onDismiss={() => setUpdateModalOpen(false)}
       />
 
       {/* Built-in 5-Band Web Audio Equalizer */}
