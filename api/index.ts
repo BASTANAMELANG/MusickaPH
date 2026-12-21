@@ -16,6 +16,8 @@ const AUDIUS_HOSTS = [
 const PIPED_FALLBACK_INSTANCES = [
   'https://pipedapi.kavin.rocks',
   'https://pipedapi.adminforge.de',
+  'https://api.piped.private.coffee',
+  'https://pipedapi.ducks.party',
 ];
 const INVIDIOUS_FALLBACK_INSTANCES = [
   'https://inv.nadeko.net',
@@ -126,17 +128,17 @@ function durationTolerance(duration: number): number {
   return Math.max(15, duration * 0.2);
 }
 
-const COMPILATION_TERMS =
-  /\b(full\s+album|compilations?|mix(?:es)?|playlists?|hours?|nonstop|dj\s*set|radio|live|reaction|sped[\s-]?up|slowed|karaoke|covers?|instrumental|nightcore|remix|bootleg|mashup|demo|tribute|acoustic)\b/i;
+const COMPILATION_TERMS = /\b(?:full\s+album|non[\s-]?stop|dj\s+set|[12]\s+hours?|playlists?|megamix)\b/i;
+const COMPILATION_DURATION_SEC = 600;
 const STRONG_MUSIC_TERMS = /\b(official\s+(audio|music)|audio|topic|vevo)\b/i;
 
-function isCompilationContent(title: string, artist: string, requestedTitle: string): boolean {
-  const foundTerms = [...`${title} ${artist}`.matchAll(new RegExp(COMPILATION_TERMS.source, 'gi'))]
-    .map((match) => match[0]);
-  return foundTerms.some((foundTerm) => {
-    const phrase = foundTerm.trim().split(/\s+/).join('\\s+');
-    return !new RegExp(`\\b${phrase}\\b`, 'i').test(requestedTitle);
-  });
+function compilationDiagnostic(title: string, duration: number): string {
+  const displayTitle = title.replace(/\s+/g, ' ').trim() || 'unknown title';
+  return `filtered_compilation: ${displayTitle} (${duration}s)`;
+}
+
+function isCompilationContent(title: string, duration: number): boolean {
+  return duration > COMPILATION_DURATION_SEC || COMPILATION_TERMS.test(title);
 }
 
 function hasStrongMusicSignal(title: string, artist: string): boolean {
@@ -153,10 +155,10 @@ function matchesTrack(
   allowUnknownDuration = false
 ): TrackMatch {
   const durationDiff = duration > 0 && candidateDuration > 0 ? Math.abs(candidateDuration - duration) : 0;
-  if (candidateDuration > MAX_SINGLE_DURATION_SEC) return { accepted: false, durationDiff, reason: 'filtered_long_video' };
-  if (isCompilationContent(candidateTitle, candidateArtist, title)) {
-    return { accepted: false, durationDiff, reason: 'filtered_compilation' };
+  if (isCompilationContent(candidateTitle, candidateDuration)) {
+    return { accepted: false, durationDiff, reason: compilationDiagnostic(candidateTitle, candidateDuration) };
   }
+  if (candidateDuration > MAX_SINGLE_DURATION_SEC) return { accepted: false, durationDiff, reason: 'filtered_long_video' };
   if (candidateDuration > 0 && candidateDuration < MIN_FULL_STREAM_DURATION_SEC) {
     return { accepted: false, durationDiff, reason: 'duration_too_short' };
   }
@@ -323,14 +325,16 @@ function summarizeDiagnostic(failures: string[], fallback = 'empty_results'): st
     'empty_results',
   ];
   return [...counts.keys()].sort((a, b) => {
-    const aPriority = priority.indexOf(a) >= 0
-      ? priority.indexOf(a)
-      : a.startsWith('http_')
+    const aCode = a.startsWith('filtered_compilation:') ? 'filtered_compilation' : a;
+    const bCode = b.startsWith('filtered_compilation:') ? 'filtered_compilation' : b;
+    const aPriority = priority.indexOf(aCode) >= 0
+      ? priority.indexOf(aCode)
+      : aCode.startsWith('http_')
         ? priority.indexOf('http_429')
         : priority.length;
-    const bPriority = priority.indexOf(b) >= 0
-      ? priority.indexOf(b)
-      : b.startsWith('http_')
+    const bPriority = priority.indexOf(bCode) >= 0
+      ? priority.indexOf(bCode)
+      : bCode.startsWith('http_')
         ? priority.indexOf('http_429')
         : priority.length;
     if (aPriority !== bPriority) return (aPriority < 0 ? priority.length : aPriority) - (bPriority < 0 ? priority.length : bPriority);
@@ -766,11 +770,11 @@ async function searchVideoProvider(
       const itemTitle = item.title || '';
       const itemArtist = item.uploader || item.uploaderName || item.author || '';
       const itemDuration = parseDuration(item.duration || item.lengthSeconds);
+      if (isCompilationContent(itemTitle, itemDuration)) {
+        return { candidates: [], failures: [compilationDiagnostic(itemTitle, itemDuration)] };
+      }
       if (itemDuration > MAX_SINGLE_DURATION_SEC) {
         return { candidates: [], failures: ['filtered_long_video'] };
-      }
-      if (isCompilationContent(itemTitle, itemArtist, title)) {
-        return { candidates: [], failures: ['filtered_compilation'] };
       }
       const id = parseVideoId(item.videoId || item.id || item.url);
       if (!id) return { candidates: [], failures: ['no_stream_url'] };
@@ -784,11 +788,15 @@ async function searchVideoProvider(
   }));
   const candidates = [...new Map(results.flatMap((result) => result.candidates).map((item) => [item.url, item])).values()].slice(0, 3);
   const failures = results.flatMap((result) => result.failures);
+  const compilationFailure = [...failures].reverse().find((failure) => failure.startsWith('filtered_compilation:'));
+  const lastHttpFailure = [...failures].reverse().find((failure) => /^http_\d+$/.test(failure));
   return {
     candidates,
     diagnostic: candidates.length
       ? `matched:${candidates.length}`
-      : summarizeDiagnostic(failures, 'empty_results'),
+      : compilationFailure
+        ? `${compilationFailure}${lastHttpFailure ? `; ${lastHttpFailure}` : ''}`
+        : lastHttpFailure || summarizeDiagnostic(failures, 'empty_results'),
   };
 }
 
@@ -1084,12 +1092,16 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
     internetarchive: 6,
   };
   const ordered = [...new Map(candidates.map((item) => [item.url, item])).values()]
-    .filter((item) =>
-      item.duration >= MIN_FULL_STREAM_DURATION_SEC &&
-      item.duration <= MAX_SINGLE_DURATION_SEC &&
-      item.isPreview === false &&
-      !isCompilationContent(item.title, item.artist, title)
-    )
+    .filter((item) => {
+      if (item.duration < MIN_FULL_STREAM_DURATION_SEC ||
+          item.duration > MAX_SINGLE_DURATION_SEC ||
+          item.isPreview !== false) return false;
+      if (isCompilationContent(item.title, item.duration)) {
+        diagnostics[item.source] = compilationDiagnostic(item.title, item.duration);
+        return false;
+      }
+      return true;
+    })
     .sort((a, b) => (b.matchConfidence || 0) - (a.matchConfidence || 0) || sourceRank[a.source] - sourceRank[b.source])
     .slice(0, 8);
 
