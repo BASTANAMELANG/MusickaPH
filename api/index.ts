@@ -1,7 +1,16 @@
-import { createApiApp } from '../server';
+import type { IncomingMessage, ServerResponse } from 'http';
 
-// Reuse a single Express app instance across warm Vercel serverless invocations.
-// Handles /api/health, /api/resolve-stream, /api/stream-proxy, and /api/audio-proxy.
-const app = createApiApp();
+export default async function handler(req: IncomingMessage, res: ServerResponse) {
+  const url = req.url || '/';
 
-export default app;
+  if (url.startsWith('/api/resolve-stream')) {
+    res.statusCode = 200;
+    res.setHeader('Content-Type', 'application/json');
+    res.end(JSON.stringify({ ok: true, route: 'resolve-stream' }));
+    return;
+  }
+
+  res.statusCode = 404;
+  res.setHeader('Content-Type', 'application/json');
+  res.end(JSON.stringify({ error: 'Not found' }));
+}
