@@ -79,6 +79,7 @@ test('reports provider HTTP failures instead of generic no-match diagnostics', a
     }
     if (url.hostname === 'soundcloud.com') return jsonResponse({}, 503);
     if (url.hostname === 'piped.test') return jsonResponse({}, 403);
+    if (url.hostname === 'pipedapi.ducks.party') return jsonResponse({}, 521);
     return emptyProviderResponse(url);
   });
   try {
@@ -86,7 +87,7 @@ test('reports provider HTTP failures instead of generic no-match diagnostics', a
     assert.equal(result.body.resolved, false);
     assert.equal(diagnostics.jiosaavn, 'http_429');
     assert.equal(diagnostics.soundcloud, 'http_503');
-    assert.equal(diagnostics.piped, 'http_403');
+    assert.equal(diagnostics.piped, 'http_521');
   } finally {
     result.restore();
   }
@@ -135,7 +136,163 @@ test('rejects compilation results and reports the filtering reason', async () =>
   try {
     const diagnostics = result.body.diagnostics as Record<string, string>;
     assert.equal(result.body.resolved, false);
-    assert.equal(diagnostics.piped, 'filtered_compilation');
+    assert.equal(diagnostics.piped, 'filtered_compilation: Song Full Album (210s)');
+  } finally {
+    result.restore();
+  }
+});
+
+test('does not reject normal-duration tracks for ordinary title terms', async () => {
+  const result = await resolveWith(async (url) => {
+    if (url.hostname === 'piped.test' && url.pathname === '/base/search') {
+      return jsonResponse([{
+        url: '/watch?v=abcdefghijk',
+        title: 'Radio Mix Remix Version Album Live',
+        uploaderName: 'Artist',
+        duration: 230,
+      }]);
+    }
+    if (url.hostname === 'piped.test' && url.pathname === '/base/streams/abcdefghijk') {
+      return jsonResponse({
+        title: 'Radio Mix Remix Version Album Live',
+        uploader: 'Artist',
+        duration: 230,
+        audioStreams: [{ url: 'https://rr1.googlevideo.com/videoplayback', mimeType: 'audio/mp4' }],
+      });
+    }
+    return emptyProviderResponse(url);
+  }, 'Radio Mix Remix Version Album Live', 'Artist', 205);
+  try {
+    const diagnostics = result.body.diagnostics as Record<string, string>;
+    assert.equal(result.body.resolved, true);
+    assert.match(diagnostics.piped, /^matched:/);
+  } finally {
+    result.restore();
+  }
+});
+
+test('uses a strict 600-second compilation duration threshold', async () => {
+  for (const [duration, expectedResolved] of [[600, true], [601, false]] as const) {
+    const result = await resolveWith(async (url) => {
+      if (url.hostname === 'piped.test' && url.pathname === '/base/search') {
+        return jsonResponse([{
+          url: '/watch?v=abcdefghijk',
+          title: 'Song',
+          uploaderName: 'Artist',
+          duration,
+        }]);
+      }
+      if (url.hostname === 'piped.test' && url.pathname === '/base/streams/abcdefghijk') {
+        return jsonResponse({
+          title: 'Song',
+          uploader: 'Artist',
+          duration,
+          audioStreams: [{ url: 'https://rr1.googlevideo.com/videoplayback', mimeType: 'audio/mp4' }],
+        });
+      }
+      return emptyProviderResponse(url);
+    }, 'Song', 'Artist', duration);
+    try {
+      const diagnostics = result.body.diagnostics as Record<string, string>;
+      assert.equal(result.body.resolved, expectedResolved);
+      if (expectedResolved) assert.match(diagnostics.piped, /^matched:/);
+      else assert.equal(diagnostics.piped, 'filtered_compilation: Song (601s)');
+    } finally {
+      result.restore();
+    }
+  }
+});
+
+test('filters the explicit compilation phrases at normal durations', async () => {
+  for (const phrase of ['Nonstop', 'DJ Set', '1 Hour', '2 Hours', 'Playlist', 'Megamix']) {
+    const title = `Song ${phrase}`;
+    const result = await resolveWith(async (url) => {
+      if (url.hostname === 'piped.test' && url.pathname === '/base/search') {
+        return jsonResponse([{
+          url: '/watch?v=abcdefghijk',
+          title,
+          uploaderName: 'Artist',
+          duration: 210,
+        }]);
+      }
+      return emptyProviderResponse(url);
+    }, 'Song', 'Artist', 210);
+    try {
+      const diagnostics = result.body.diagnostics as Record<string, string>;
+      assert.equal(diagnostics.piped, `filtered_compilation: ${title} (210s)`);
+    } finally {
+      result.restore();
+    }
+  }
+});
+
+test('falls back to another Piped instance when the configured one fails', async () => {
+  const attemptedHosts = new Set<string>();
+  const result = await resolveWith(async (url) => {
+    if (url.pathname.endsWith('/search')) {
+      attemptedHosts.add(url.hostname);
+      if (url.hostname === 'piped.test') return jsonResponse({}, 521);
+      if (url.hostname === 'pipedapi.kavin.rocks') {
+        return jsonResponse([{
+          url: '/watch?v=abcdefghijk',
+          title: 'Song',
+          uploaderName: 'Artist',
+          duration: 210,
+        }]);
+      }
+    }
+    if (url.hostname === 'pipedapi.kavin.rocks' && url.pathname === '/streams/abcdefghijk') {
+      return jsonResponse({
+        title: 'Song',
+        uploader: 'Artist',
+        duration: 210,
+        audioStreams: [{ url: 'https://rr1.googlevideo.com/videoplayback', mimeType: 'audio/mp4' }],
+      });
+    }
+    return emptyProviderResponse(url);
+  });
+  try {
+    const candidates = result.body.candidates as Array<{ source: string }>;
+    assert.equal(result.body.resolved, true);
+    assert.ok(attemptedHosts.has('piped.test'));
+    assert.ok(attemptedHosts.has('pipedapi.kavin.rocks'));
+    assert.ok(candidates.some((candidate) => candidate.source === 'piped'));
+  } finally {
+    result.restore();
+  }
+});
+
+test('falls back to another Invidious instance when the configured one fails', async () => {
+  const attemptedHosts = new Set<string>();
+  const result = await resolveWith(async (url) => {
+    if (url.pathname.endsWith('/search')) {
+      attemptedHosts.add(url.hostname);
+      if (url.hostname === 'invidious.test') return jsonResponse({}, 403);
+      if (url.hostname === 'inv.nadeko.net') {
+        return jsonResponse([{
+          videoId: 'abcdefghijk',
+          title: 'Song',
+          author: 'Artist',
+          lengthSeconds: 210,
+        }]);
+      }
+    }
+    if (url.hostname === 'inv.nadeko.net' && url.pathname === '/api/v1/videos/abcdefghijk') {
+      return jsonResponse({
+        title: 'Song',
+        author: 'Artist',
+        lengthSeconds: 210,
+        adaptiveFormats: [{ url: 'https://rr1.googlevideo.com/videoplayback', type: 'audio/mp4' }],
+      });
+    }
+    return emptyProviderResponse(url);
+  });
+  try {
+    const candidates = result.body.candidates as Array<{ source: string }>;
+    assert.equal(result.body.resolved, true);
+    assert.ok(attemptedHosts.has('invidious.test'));
+    assert.ok(attemptedHosts.has('inv.nadeko.net'));
+    assert.ok(candidates.some((candidate) => candidate.source === 'invidious'));
   } finally {
     result.restore();
   }
