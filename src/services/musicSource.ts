@@ -1767,7 +1767,7 @@ class CompositeMusicSource {
         candidates?: Array<{
           url?: string;
           directUrl?: string;
-          source?: 'jiosaavn' | 'soundcloud' | 'audius' | 'youtube';
+          source?: 'jiosaavn' | 'soundcloud' | 'audius' | 'youtube' | 'piped' | 'invidious' | 'jamendo' | 'internetarchive';
           title?: string;
           artist?: string;
           mimeType?: string;
@@ -1777,11 +1777,6 @@ class CompositeMusicSource {
           duration?: number;
           isPreview?: boolean;
         }>;
-      };
-
-      const confTier = (c: { matchConfidence?: number }) => {
-        const v = typeof c.matchConfidence === 'number' ? c.matchConfidence : 75;
-        return v >= 82 ? 2 : v >= 55 ? 1 : 0;
       };
 
       const sourceRank = (item: {
@@ -1795,11 +1790,17 @@ class CompositeMusicSource {
         if (item.source === 'soundcloud') return 3;
         if (item.source === 'audius') return 4;
         if (item.source === 'youtube') return 5;
-        return 6;
+        if (item.source === 'piped') return 5;
+        if (item.source === 'invidious') return 6;
+        if (item.source === 'jamendo') return 7;
+        if (item.source === 'internetarchive') return 8;
+        return 9;
       };
 
       const orderedRaw = [...(json.candidates || [])].sort((a, b) => {
-        const td = confTier(b) - confTier(a);
+        const confidenceA = typeof a.matchConfidence === 'number' ? a.matchConfidence : 75;
+        const confidenceB = typeof b.matchConfidence === 'number' ? b.matchConfidence : 75;
+        const td = confidenceB - confidenceA;
         if (td !== 0) return td;
         return sourceRank(a) - sourceRank(b);
       });
