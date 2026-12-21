@@ -171,8 +171,8 @@ test('does not reject normal-duration tracks for ordinary title terms', async ()
   }
 });
 
-test('uses a strict 900-second compilation duration threshold', async () => {
-  for (const [duration, expectedResolved] of [[900, true], [901, false]] as const) {
+test('uses a strict 600-second compilation duration threshold', async () => {
+  for (const [duration, expectedResolved] of [[600, true], [601, false]] as const) {
     const result = await resolveWith(async (url) => {
       if (url.hostname === 'piped.test' && url.pathname === '/base/search') {
         return jsonResponse([{
@@ -196,15 +196,15 @@ test('uses a strict 900-second compilation duration threshold', async () => {
       const diagnostics = result.body.diagnostics as Record<string, string>;
       assert.equal(result.body.resolved, expectedResolved);
       if (expectedResolved) assert.match(diagnostics.piped, /^matched:/);
-      else assert.equal(diagnostics.piped, 'filtered_compilation: Song (901s)');
+      else assert.equal(diagnostics.piped, 'filtered_compilation: Song (601s)');
     } finally {
       result.restore();
     }
   }
 });
 
-test('filters explicit mix, album, and one-hour titles at normal durations', async () => {
-  for (const phrase of ['Mix', 'Album', '1 Hour', '1-Hour', 'Mixtape', 'Megamix']) {
+test('filters explicit compilation titles at normal durations', async () => {
+  for (const phrase of ['Mix', 'Album', 'Full Album', '1 Hour', '1-Hour', 'Mixtape', 'Megamix', 'Nonstop', 'DJ Set', 'Playlist']) {
     const title = `Song ${phrase}`;
     const result = await resolveWith(async (url) => {
       if (url.hostname === 'piped.test' && url.pathname === '/base/search') {
@@ -324,6 +324,54 @@ test('reports candidate duration and delta for a SoundCloud duration mismatch', 
   }
 });
 
+test('selects a later SoundCloud result and reports all rejected candidates', async () => {
+  const result = await resolveWith(async (url) => {
+    if (url.hostname === 'soundcloud.com' && url.pathname === '/discover') {
+      return new Response('<script src="https://a-v2.sndcdn.com/assets/app.js"></script>', {
+        headers: { 'content-type': 'text/html' },
+      });
+    }
+    if (url.hostname === 'a-v2.sndcdn.com') {
+      return new Response('client_id:"0123456789abcdef0123456789abcdef"');
+    }
+    if (url.hostname === 'api-v2.soundcloud.com' && url.pathname === '/search/tracks') {
+      assert.equal(url.searchParams.get('q'), 'Goo Goo Dolls Iris');
+      assert.equal(url.searchParams.get('limit'), '18');
+      return jsonResponse({
+        collection: [
+          { title: 'Iris (Radio Version) [1 Hour]', duration: 3_730_000, streamable: true, user: { username: 'Goo Goo Dolls' } },
+          { title: 'Iris (Radio Version)', duration: 290_000, streamable: true, user: { username: 'Wrong Artist' } },
+          { title: 'Iris (Radio Version)', duration: 290_000, streamable: true, user: { username: 'Goo Goo Dolls' } },
+          { title: 'Iris (Radio Version)', duration: 290_000, streamable: true, user: { username: 'Goo Goo Dolls' } },
+          { title: 'Iris (Radio Version)', duration: 290_000, streamable: true, user: { username: 'Goo Goo Dolls' } },
+          {
+            title: 'Iris (Radio Version)',
+            duration: 290_000,
+            streamable: true,
+            user: { username: 'Goo Goo Dolls' },
+            media: { transcodings: [{ url: 'https://api-v2.soundcloud.com/media/iris/stream', format: { protocol: 'progressive' } }] },
+          },
+        ],
+      });
+    }
+    if (url.hostname === 'api-v2.soundcloud.com' && url.pathname === '/media/iris/stream') {
+      return jsonResponse({ url: 'https://cf-media.sndcdn.com/iris.mp3' });
+    }
+    return emptyProviderResponse(url);
+  }, 'Iris (Radio Version)', 'Goo Goo Dolls', 290);
+  try {
+    const diagnostics = result.body.diagnostics as Record<string, string>;
+    const candidates = result.body.candidates as Array<{ source: string; directUrl?: string }>;
+    assert.equal(result.body.resolved, true);
+    assert.ok(candidates.some((candidate) =>
+      candidate.source === 'soundcloud' && candidate.directUrl === 'https://cf-media.sndcdn.com/iris.mp3'
+    ));
+    assert.match(diagnostics.soundcloud, /checked 6: 1 compilation, 1 artist_mismatch, 3 no_stream_url/);
+  } finally {
+    result.restore();
+  }
+});
+
 test('falls back to another Piped instance when the configured one fails', async () => {
   const attemptedHosts = new Set<string>();
   const result = await resolveWith(async (url) => {
@@ -396,7 +444,7 @@ test('falls back to another Invidious instance when the configured one fails', a
   }
 });
 
-test('retries JioSaavn with the title alone when the combined query misses', async () => {
+test('searches JioSaavn with the artist followed by the title', async () => {
   const queries: string[] = [];
   const result = await resolveWith(async (url) => {
     if (url.hostname === 'jiosavan-api-with-playlist.vercel.app' || url.hostname === 'saavn.sumit.co') {
@@ -404,22 +452,48 @@ test('retries JioSaavn with the title alone when the combined query misses', asy
       queries.push(query);
       return jsonResponse({
         data: {
-          results: query === 'Song'
-            ? [{ name: 'Song', primaryArtists: 'Artist', duration: '210', downloadUrl: [{ quality: '320kbps', url: 'https://aac.saavncdn.com/707/song.mp4' }] }]
+          results: query === 'Artist Song'
+            ? [{ name: 'Song (Radio Version)', primaryArtists: 'Artist', duration: '210', downloadUrl: [{ quality: '320kbps', url: 'https://aac.saavncdn.com/707/song.mp4' }] }]
             : [],
         },
       });
     }
     return emptyProviderResponse(url);
-  });
+  }, 'Song (Radio Version)', 'Artist', 210);
   try {
     const diagnostics = result.body.diagnostics as Record<string, string>;
     const candidates = result.body.candidates as Array<{ source: string }>;
-    assert.ok(queries.includes('Song Artist'));
-    assert.ok(queries.includes('Song'));
-    assert.equal(result.body.resolved, true);
+    assert.deepEqual(queries, ['Artist Song', 'Artist Song']);
+    assert.equal(result.body.resolved, true, JSON.stringify(diagnostics));
     assert.equal(candidates[0].source, 'jiosaavn');
     assert.match(diagnostics.jiosaavn, /^matched:/);
+  } finally {
+    result.restore();
+  }
+});
+
+test('selects a later JioSaavn result and reports all rejected candidates', async () => {
+  const result = await resolveWith(async (url) => {
+    if (url.hostname === 'jiosavan-api-with-playlist.vercel.app' || url.hostname === 'saavn.sumit.co') {
+      return jsonResponse({
+        data: {
+          results: [
+            { name: 'Iris 1 Hour', primaryArtists: 'Goo Goo Dolls', duration: '3730', downloadUrl: [{ url: 'https://aac.saavncdn.com/707/compilation.mp4' }] },
+            { name: 'Iris', primaryArtists: 'Wrong Artist', duration: '290', downloadUrl: [{ url: 'https://aac.saavncdn.com/707/wrong-artist.mp4' }] },
+            { name: 'Iris', primaryArtists: 'Goo Goo Dolls', duration: '290', downloadUrl: [{ url: 'https://aac.saavncdn.com/707/iris.mp4' }] },
+          ],
+        },
+      });
+    }
+    return emptyProviderResponse(url);
+  }, 'Iris', 'Goo Goo Dolls', 290);
+  try {
+    const diagnostics = result.body.diagnostics as Record<string, string>;
+    const candidates = result.body.candidates as Array<{ source: string; directUrl?: string }>;
+    assert.equal(result.body.resolved, true);
+    assert.equal(candidates[0].source, 'jiosaavn');
+    assert.equal(candidates[0].directUrl, 'https://aac.saavncdn.com/707/iris.mp4');
+    assert.match(diagnostics.jiosaavn, /checked 6: 2 compilation, 2 artist_mismatch/);
   } finally {
     result.restore();
   }
