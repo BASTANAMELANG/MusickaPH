@@ -419,6 +419,30 @@ export function SettingsModal({
                         }`}
                       >
                         {updateStatusMessage}
+                        {updateStatusTone === 'error' && (
+                          <div className="mt-1 flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => void onCheckForUpdates()}
+                              className="underline hover:text-white"
+                            >
+                              Retry
+                            </button>
+                            <span aria-hidden="true">·</span>
+                            <a
+                              href="/download"
+                              onClick={(e) => {
+                                if (onOpenDownloadPage) {
+                                  e.preventDefault();
+                                  onOpenDownloadPage();
+                                }
+                              }}
+                              className="underline hover:text-white"
+                            >
+                              Open /download
+                            </a>
+                          </div>
+                        )}
                       </div>
                     )}
                   </div>
@@ -533,6 +557,9 @@ export function SettingsModal({
                     </h3>
                     <p className="text-xs text-[#9CA3AF] mt-1 leading-relaxed">
                       Stay updated on new MusickaPH features, Android APK releases, and beta announcements on Instagram.
+                    </p>
+                    <p className="text-[11px] text-amber-200/80 mt-2">
+                      Stored on this device — your playlists, likes, and downloads stay local.
                     </p>
                   </div>
                 </div>

@@ -161,6 +161,9 @@ export function useAudioPlayer(options: UseAudioPlayerOptions = {}) {
   currentTrackRef.current = currentTrack;
   const notifPermissionRequestedRef = useRef(false);
   const lastNativeSyncAtRef = useRef(0);
+  const loadStartedAtRef = useRef<number>(0);
+  const ttfbLoggedSessionRef = useRef<number>(-1);
+  const preloadedArtworkUrlRef = useRef<string | null>(null);
 
   const clearBufferingIndicator = useCallback(() => {
     if (bufferingTimerRef.current) {
@@ -206,6 +209,14 @@ export function useAudioPlayer(options: UseAudioPlayerOptions = {}) {
     };
     const onCanPlay = () => {
       clearBufferingIndicator();
+      if (loadStartedAtRef.current > 0 && ttfbLoggedSessionRef.current !== loadSessionIdRef.current) {
+        ttfbLoggedSessionRef.current = loadSessionIdRef.current;
+        const ttfbMs = Math.round(performance.now() - loadStartedAtRef.current);
+        console.debug(`[audio] ready ttfb=${ttfbMs}ms`);
+      }
+    };
+    const onStalled = () => {
+      console.debug('[audio] stalled', audio.currentSrc || audio.src);
     };
 
     audio.addEventListener('timeupdate', onTimeUpdate);
@@ -214,6 +225,7 @@ export function useAudioPlayer(options: UseAudioPlayerOptions = {}) {
     audio.addEventListener('pause', onPause);
     audio.addEventListener('waiting', onWaiting);
     audio.addEventListener('canplay', onCanPlay);
+    audio.addEventListener('stalled', onStalled);
 
     return () => {
       audio.removeEventListener('timeupdate', onTimeUpdate);
@@ -222,6 +234,7 @@ export function useAudioPlayer(options: UseAudioPlayerOptions = {}) {
       audio.removeEventListener('pause', onPause);
       audio.removeEventListener('waiting', onWaiting);
       audio.removeEventListener('canplay', onCanPlay);
+      audio.removeEventListener('stalled', onStalled);
       clearBufferingIndicator();
       audio.pause();
       audio.src = '';
@@ -520,6 +533,7 @@ export function useAudioPlayer(options: UseAudioPlayerOptions = {}) {
       }
 
       setPlaybackError(null);
+      loadStartedAtRef.current = performance.now();
       scheduleBufferingIndicator();
       setIsPlaying(false);
       isPreviewModeRef.current = false;
@@ -990,6 +1004,12 @@ export function useAudioPlayer(options: UseAudioPlayerOptions = {}) {
     if (!upcoming || preloadedNextTrackIdRef.current === upcoming.track_id) return;
     if (isTrackDownloadedRef.current?.(upcoming.track_id)) return;
     preloadedNextTrackIdRef.current = upcoming.track_id;
+    if (upcoming.artwork_url && preloadedArtworkUrlRef.current !== upcoming.artwork_url) {
+      preloadedArtworkUrlRef.current = upcoming.artwork_url;
+      const img = new Image();
+      img.decoding = 'async';
+      img.src = upcoming.artwork_url;
+    }
     let cancelled = false;
     const timer = window.setTimeout(() => {
       void musicSource.preResolveTrackWithCandidates(upcoming).then((candidates) => {

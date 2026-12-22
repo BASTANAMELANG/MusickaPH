@@ -10,7 +10,8 @@
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
-    "test:resolver": "node --import tsx --test api/index.test.ts"
+    "test:resolver": "node --import tsx --test api/index.test.ts",
+    "version:bump": "node scripts/bump-version.mjs"
   },
   "dependencies": {
     "@capacitor/android": "^9.2.0",
