@@ -33,6 +33,8 @@ export interface AppUpdateManifest {
   apkUrl: string;
   notes: string[];
   mandatory: boolean;
+  forceUpdate: boolean;
+  minVersionCode?: number;
 }
 
 export type UpdateCheckResult =
@@ -121,7 +123,13 @@ export function parseUpdateManifest(raw: unknown): AppUpdateManifest | null {
         .filter(Boolean)
     : [];
 
-  const mandatory = Boolean(candidate.mandatory);
+  const forceUpdate = Boolean(candidate.forceUpdate || candidate.mandatory);
+  const rawMinCode = candidate.minVersionCode;
+  const minVersionCode =
+    typeof rawMinCode === 'number' && Number.isFinite(rawMinCode) && rawMinCode > 0
+      ? Math.floor(rawMinCode)
+      : undefined;
+  const mandatory = forceUpdate;
 
   return {
     versionCode: Math.floor(versionCode),
@@ -129,6 +137,8 @@ export function parseUpdateManifest(raw: unknown): AppUpdateManifest | null {
     apkUrl,
     notes,
     mandatory,
+    forceUpdate,
+    minVersionCode,
   };
 }
 
@@ -183,11 +193,16 @@ export async function checkForAppUpdate(options?: {
       };
     }
 
-    if (manifest.versionCode > current.versionCode) {
+    const isBelowMin =
+      typeof manifest.minVersionCode === 'number' && current.versionCode < manifest.minVersionCode;
+
+    if (manifest.versionCode > current.versionCode || isBelowMin) {
       return {
         status: 'update-available',
         current,
-        manifest,
+        manifest: isBelowMin
+          ? { ...manifest, mandatory: true, forceUpdate: true }
+          : manifest,
       };
     }
 

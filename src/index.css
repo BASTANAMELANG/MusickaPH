@@ -256,3 +256,11 @@ input[type='range'].sonora-range:hover::-webkit-slider-thumb {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Pause non-essential animations when Capacitor app is backgrounded */
+html.app-backgrounded *,
+html.app-backgrounded *::before,
+html.app-backgrounded *::after {
+  animation-play-state: paused !important;
+  transition-duration: 0ms !important;
+}

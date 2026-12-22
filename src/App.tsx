@@ -12,6 +12,7 @@ import { DownloadPage } from './components/DownloadPage';
 import { EqualizerModal } from './components/EqualizerModal';
 import { HomeView } from './components/HomeView';
 import { ImportPlaylistModal } from './components/ImportPlaylistModal';
+import { InviteGateModal, isInviteVerified } from './components/InviteGateModal';
 import { LibraryView } from './components/LibraryView';
 import { MobileNav } from './components/MobileNav';
 import { NowPlayingView } from './components/NowPlayingView';
@@ -120,6 +121,8 @@ function toHashRoute(nav: NavSection, replay: boolean): string {
 export default function App() {
   const initialRoute = useRef(parseHashRoute());
   const [downloadPageOpen, setDownloadPageOpen] = useState<boolean>(() => isDownloadPageRoute());
+  const [inviteVerified, setInviteVerified] = useState<boolean>(() => isInviteVerified());
+  const [isAppActive, setIsAppActive] = useState<boolean>(true);
   const [activeNav, setActiveNav] = useState<NavSection>(initialRoute.current.nav);
   const [selectedGenre, setSelectedGenre] = useState<string>('All');
   const [discoveryTracks, setDiscoveryTracks] = useState<Track[]>([]);
@@ -330,7 +333,11 @@ export default function App() {
 
   // Keep latest back-button handler in a ref so the native listener is registered once
   const backButtonHandlerRef = useRef<() => void>(() => {});
+  // Force-update: block Android back button completely when a required update modal is open
   backButtonHandlerRef.current = () => {
+    if (updateModalOpen && (updateManifest?.forceUpdate || updateManifest?.mandatory)) {
+      return;
+    }
     if (downloadPageOpen) {
       handleCloseDownloadPage();
       return;
@@ -340,9 +347,6 @@ export default function App() {
       return;
     }
     if (updateModalOpen) {
-      if (!updateManifest?.mandatory) {
-        setUpdateModalOpen(false);
-      }
       return;
     }
     if (shortcutsOpen) {
@@ -391,12 +395,13 @@ export default function App() {
     void CapApp.exitApp();
   };
 
-  // Capacitor native: hardware/Android back button & system swipe-back gesture
+  // Capacitor native: hardware/Android back button & appStateChange background lag guard
   useEffect(() => {
     if (!Capacitor.isNativePlatform()) return;
 
     let cancelled = false;
-    let listenerHandle: { remove: () => Promise<void> } | null = null;
+    let backHandle: { remove: () => Promise<void> } | null = null;
+    let stateHandle: { remove: () => Promise<void> } | null = null;
 
     void CapApp.addListener('backButton', () => {
       backButtonHandlerRef.current();
@@ -404,15 +409,26 @@ export default function App() {
       if (cancelled) {
         void handle.remove();
       } else {
-        listenerHandle = handle;
+        backHandle = handle;
+      }
+    });
+
+    void CapApp.addListener('appStateChange', ({ isActive }) => {
+      setIsAppActive(isActive);
+      document.documentElement.classList.toggle('app-backgrounded', !isActive);
+    }).then((handle) => {
+      if (cancelled) {
+        void handle.remove();
+      } else {
+        stateHandle = handle;
       }
     });
 
     return () => {
       cancelled = true;
-      if (listenerHandle) {
-        void listenerHandle.remove();
-      }
+      document.documentElement.classList.remove('app-backgrounded');
+      if (backHandle) void backHandle.remove();
+      if (stateHandle) void stateHandle.remove();
     };
   }, []);
 
@@ -521,10 +537,10 @@ export default function App() {
     setListeningStats(recordTrackPlay(track));
   }, [player.currentTrack]);
 
-  // Accumulate active listening seconds in 10-second batches
+  // Accumulate active listening seconds in 10-second batches (paused when backgrounded)
   useEffect(() => {
     const activeTrack = player.currentTrack;
-    if (!player.isPlaying || player.isBuffering || !activeTrack) return;
+    if (!isAppActive || !player.isPlaying || player.isBuffering || !activeTrack) return;
     const interval = setInterval(() => {
       const updated = recordListeningSeconds(activeTrack, 10);
       if (updated) {
@@ -532,7 +548,7 @@ export default function App() {
       }
     }, 10000);
     return () => clearInterval(interval);
-  }, [player.isPlaying, player.isBuffering, player.currentTrack]);
+  }, [isAppActive, player.isPlaying, player.isBuffering, player.currentTrack]);
 
   const loadDiscovery = useCallback(async (genre: string) => {
     const requestId = ++discoveryRequestIdRef.current;
@@ -666,6 +682,10 @@ export default function App() {
 
   if (downloadPageOpen) {
     return <DownloadPage onBackToApp={handleCloseDownloadPage} />;
+  }
+
+  if (!inviteVerified) {
+    return <InviteGateModal onVerified={() => setInviteVerified(true)} />;
   }
 
   return (

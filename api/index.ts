@@ -1760,12 +1760,86 @@ async function handleAudioProxy(req: IncomingMessage, res: ServerResponse, targe
   stream.pipe(res);
 }
 
+const INVITE_MAX_USES_DEFAULT = 25;
+const inviteUsesMap = new Map<string, number>();
+
+function getConfiguredInviteCodes(): Map<string, number> {
+  const codes = new Map<string, number>();
+  const raw = (process.env.BETA_INVITE_CODES || '').trim();
+  const maxUses = Number.parseInt(process.env.BETA_INVITE_MAX_USES || '', 10);
+  const defaultLimit = Number.isFinite(maxUses) && maxUses > 0 ? maxUses : INVITE_MAX_USES_DEFAULT;
+
+  if (raw) {
+    for (const entry of raw.split(',')) {
+      const [rawCode, rawLimit] = entry.split(':').map((s) => s.trim());
+      if (!rawCode) continue;
+      const parsedLimit = Number.parseInt(rawLimit || '', 10);
+      codes.set(rawCode.toUpperCase(), Number.isFinite(parsedLimit) && parsedLimit > 0 ? parsedLimit : defaultLimit);
+    }
+    return codes;
+  }
+
+  // Default beta invite code when env var is not configured
+  codes.set('MUSICKA-BETA', defaultLimit);
+  return codes;
+}
+
+async function readJsonBody(req: IncomingMessage): Promise<Record<string, unknown>> {
+  const chunks: Buffer[] = [];
+  let total = 0;
+  for await (const chunk of req) {
+    const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+    total += buf.length;
+    if (total > 16 * 1024) break;
+    chunks.push(buf);
+  }
+  if (chunks.length === 0) return {};
+  try {
+    const parsed = JSON.parse(Buffer.concat(chunks).toString('utf8')) as unknown;
+    return parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : {};
+  } catch {
+    return {};
+  }
+}
+
 export default async function handler(req: IncomingMessage, res: ServerResponse): Promise<void> {
   applyCors(req, res);
   const url = new URL(req.url || '/', 'http://localhost');
   if (req.method === 'OPTIONS') {
     res.statusCode = 204;
     res.end();
+    return;
+  }
+  if (url.pathname === '/api/verify-invite') {
+    if (req.method !== 'POST') {
+      sendJson(res, 405, { valid: false, error: 'Method not allowed' });
+      return;
+    }
+    const body = await readJsonBody(req);
+    const code = typeof body.code === 'string' ? body.code.trim().toUpperCase() : '';
+    if (!code) {
+      sendJson(res, 400, { valid: false, error: 'Invite code is required.' });
+      return;
+    }
+    const configured = getConfiguredInviteCodes();
+    const maxUses = configured.get(code);
+    if (maxUses === undefined) {
+      sendJson(res, 403, { valid: false, error: 'Invalid beta invite code.' });
+      return;
+    }
+    const used = inviteUsesMap.get(code) || 0;
+    if (used >= maxUses) {
+      sendJson(res, 403, { valid: false, error: 'This invite code has reached its max uses.' });
+      return;
+    }
+    const nextUsed = used + 1;
+    inviteUsesMap.set(code, nextUsed);
+    sendJson(res, 200, {
+      valid: true,
+      code,
+      maxUses,
+      remainingUses: Math.max(0, maxUses - nextUsed),
+    });
     return;
   }
   if (url.pathname === '/api/audio-proxy') {

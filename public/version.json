@@ -8,5 +8,7 @@
     "Added /download landing page and Android APK download button.",
     "Offline playback reliability improvements."
   ],
-  "mandatory": false
+  "mandatory": true,
+  "forceUpdate": true,
+  "minVersionCode": 2
 }
