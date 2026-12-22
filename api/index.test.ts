@@ -203,6 +203,50 @@ test('uses a strict 600-second compilation duration threshold', async () => {
   }
 });
 
+test('resolves full-length YouTube audio through Innertube when public mirrors are unavailable', async () => {
+  const title = 'Sa Susunod na Habang Buhay';
+  const artist = 'Ben&Ben';
+  const duration = 277;
+  const result = await resolveWith(async (url) => {
+    if (url.hostname === 'www.youtube.com' && url.pathname.endsWith('/search')) {
+      return jsonResponse({
+        contents: {
+          videoRenderer: {
+            videoId: 'abcdefghijk',
+            title: { runs: [{ text: 'Sa Susunod Na Habang Buhay' }] },
+            ownerText: { runs: [{ text: 'Ben & Ben' }] },
+            lengthText: { simpleText: '4:37' },
+          },
+        },
+      });
+    }
+    if (url.hostname === 'www.youtube.com' && url.pathname.endsWith('/player')) {
+      return jsonResponse({
+        videoDetails: { title: 'Sa Susunod Na Habang Buhay', author: 'Ben & Ben', lengthSeconds: String(duration) },
+        streamingData: {
+          adaptiveFormats: [{
+            url: 'https://rr1.googlevideo.com/videoplayback?itag=140',
+            mimeType: 'audio/mp4; codecs="mp4a.40.2"',
+          }],
+        },
+      });
+    }
+    if (url.hostname.includes('piped')) return jsonResponse({}, 500);
+    if (url.hostname.includes('invidious')) return jsonResponse({}, 403);
+    return emptyProviderResponse(url);
+  }, title, artist, duration);
+  try {
+    const diagnostics = result.body.diagnostics as Record<string, string>;
+    const candidates = result.body.candidates as Array<{ source: string; url: string }>;
+    assert.equal(result.body.resolved, true, JSON.stringify(diagnostics));
+    assert.equal(diagnostics.youtube, 'matched:1');
+    assert.equal(candidates[0].source, 'youtube');
+    assert.match(candidates[0].url, /^\/api\/audio-proxy\?url=/);
+  } finally {
+    result.restore();
+  }
+});
+
 test('filters explicit compilation titles at normal durations', async () => {
   for (const phrase of ['Mix', 'Album', 'Full Album', '1 Hour', '1-Hour', 'Mixtape', 'Megamix', 'Nonstop', 'DJ Set', 'Playlist']) {
     const title = `Song ${phrase}`;

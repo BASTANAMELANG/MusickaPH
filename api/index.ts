@@ -791,6 +791,159 @@ interface VideoFormat {
   bitrate?: number;
 }
 
+interface YouTubeSearchItem extends VideoSearchItem {
+  videoId: string;
+}
+
+interface YouTubeRenderer {
+  videoId?: string;
+  title?: { runs?: Array<{ text?: string }>; simpleText?: string };
+  ownerText?: { runs?: Array<{ text?: string }> };
+  shortBylineText?: { runs?: Array<{ text?: string }> };
+  lengthText?: { simpleText?: string };
+}
+
+function collectYouTubeSearchItems(node: unknown, items: YouTubeSearchItem[]): void {
+  if (!node || typeof node !== 'object') return;
+  if (Array.isArray(node)) {
+    for (const item of node) collectYouTubeSearchItems(item, items);
+    return;
+  }
+
+  const record = node as Record<string, unknown>;
+  const renderer = record.videoRenderer as YouTubeRenderer | undefined;
+  if (renderer && typeof renderer === 'object') {
+    const videoId = renderer.videoId || '';
+    const title = renderer.title?.runs?.map((run) => run.text || '').join('').trim() ||
+      renderer.title?.simpleText || '';
+    const artist = renderer.ownerText?.runs?.[0]?.text ||
+      renderer.shortBylineText?.runs?.[0]?.text || '';
+    const duration = parseDuration(renderer.lengthText?.simpleText);
+    if (videoId && title && duration > 0) {
+      items.push({ videoId, title, author: artist, duration });
+    }
+  }
+
+  for (const value of Object.values(record)) {
+    if (value && typeof value === 'object') collectYouTubeSearchItems(value, items);
+  }
+}
+
+async function searchYouTubeInnertube(title: string, artist: string, duration: number): Promise<ProviderResult> {
+  const query = `${cleanText(title)} ${cleanText(artist)}`.trim();
+  if (!query) return { candidates: [], diagnostic: 'empty_query' };
+  const searchResult = await fetchJson(
+    'https://www.youtube.com/youtubei/v1/search?prettyPrint=false',
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/126.0.0.0 Safari/537.36',
+        'Accept-Language': 'en-US,en;q=0.9',
+      },
+      body: JSON.stringify({
+        context: {
+          client: {
+            clientName: 'WEB',
+            clientVersion: '2.20240726.00.00',
+            hl: 'en',
+            gl: 'US',
+          },
+        },
+        query,
+      }),
+    }
+  );
+  if (searchResult.diagnostic) return { candidates: [], diagnostic: searchResult.diagnostic };
+
+  const items: YouTubeSearchItem[] = [];
+  collectYouTubeSearchItems(searchResult.payload, items);
+  const matches = items.filter((item) =>
+    !isCompilationContent(item.title || '', parseDuration(item.duration)) &&
+    parseDuration(item.duration) <= MAX_SINGLE_DURATION_SEC &&
+    matchesTrack(item.title || '', item.author || '', parseDuration(item.duration), title, artist, duration).accepted
+  );
+  if (matches.length === 0) {
+    const failures = items.map((item) =>
+      matchesTrack(item.title || '', item.author || '', parseDuration(item.duration), title, artist, duration).reason
+    );
+    return {
+      candidates: [],
+      diagnostic: items.length
+        ? `${summarizeDiagnostic(failures)}; checked ${items.length}`
+        : 'empty_results',
+    };
+  }
+
+  const resolved = await Promise.all(matches.slice(0, 3).map(async (item) => {
+    const playerResult = await fetchJson(
+      'https://www.youtube.com/youtubei/v1/player?prettyPrint=false',
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'User-Agent': 'com.google.android.apps.youtube.vr.oculus/1.60.19 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip',
+          'Accept-Language': 'en-US,en;q=0.9',
+        },
+        body: JSON.stringify({
+          videoId: item.videoId,
+          context: {
+            client: {
+              clientName: 'ANDROID_VR',
+              clientVersion: '1.60.19',
+              androidSdkVersion: 32,
+              hl: 'en',
+              gl: 'US',
+            },
+          },
+          contentCheckOk: true,
+          racyCheckOk: true,
+        }),
+      }
+    );
+    if (playerResult.diagnostic) return { candidates: [], failure: playerResult.diagnostic };
+
+    const payload = playerResult.payload as {
+      videoDetails?: { title?: string; author?: string; lengthSeconds?: string };
+      streamingData?: { adaptiveFormats?: VideoFormat[] };
+    } | null;
+    const actualTitle = payload?.videoDetails?.title || item.title || '';
+    const actualArtist = payload?.videoDetails?.author || item.author || '';
+    const actualDuration = parseDuration(payload?.videoDetails?.lengthSeconds || item.duration);
+    const match = matchesTrack(actualTitle, actualArtist, actualDuration, title, artist, duration);
+    if (!match.accepted) return { candidates: [], failure: match.reason };
+
+    const formats = (payload?.streamingData?.adaptiveFormats || [])
+      .filter((format) =>
+        format.url &&
+        String(format.mimeType || format.type || '').toLowerCase().startsWith('audio/') &&
+        isProxyableUrl(format.url)
+      )
+      .slice(0, 2);
+    if (formats.length === 0) return { candidates: [], failure: 'no_stream_url' };
+    return {
+      candidates: formats.map((format) => candidate(
+        format.url!,
+        'youtube',
+        String(format.mimeType || format.type || 'audio/mp4').split(';')[0],
+        actualDuration,
+        cleanText(actualTitle),
+        cleanText(actualArtist),
+        match.matchConfidence
+      )),
+      failure: '',
+    };
+  }));
+  const candidates = [...new Map(resolved.flatMap((result) => result.candidates).map((item) => [item.url, item])).values()].slice(0, 3);
+  const failures = resolved.map((result) => result.failure).filter(Boolean);
+  return {
+    candidates,
+    diagnostic: candidates.length
+      ? `matched:${candidates.length}`
+      : summarizeDiagnostic(failures, 'no_stream_url'),
+  };
+}
+
 async function resolveVideoFromInstance(
   source: 'piped' | 'invidious',
   instance: string,
@@ -1183,7 +1336,8 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
   if (title || videoId) {
     jobs.push(
       { source: 'piped', search: searchVideoProvider('piped', title, artist, duration, videoId) },
-      { source: 'invidious', search: searchVideoProvider('invidious', title, artist, duration, videoId) }
+      { source: 'invidious', search: searchVideoProvider('invidious', title, artist, duration, videoId) },
+      ...(videoId ? [] : [{ source: 'youtube' as const, search: searchYouTubeInnertube(title, artist, duration) }])
     );
   }
   if (title) {
