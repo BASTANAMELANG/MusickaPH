@@ -2,6 +2,50 @@ import { lookup } from 'node:dns/promises';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { isIP } from 'node:net';
 import { Readable } from 'node:stream';
+import { createClient, type RedisClientType } from 'redis';
+
+let cachedRedisClient: RedisClientType | null = null;
+let cachedRedisConnectPromise: Promise<RedisClientType> | null = null;
+
+async function getRedisClient(): Promise<RedisClientType | null> {
+  const redisUrl = (process.env.REDIS_URL || '').trim();
+  if (!redisUrl) return null;
+
+  if (cachedRedisClient && cachedRedisClient.isOpen) {
+    return cachedRedisClient;
+  }
+  if (cachedRedisConnectPromise) {
+    return cachedRedisConnectPromise;
+  }
+
+  const client: RedisClientType = createClient({ url: redisUrl });
+  client.on('error', (err) => {
+    console.error(
+      '[api/redis] client error:',
+      err instanceof Error ? err.message : 'unknown error'
+    );
+  });
+
+  cachedRedisConnectPromise = client
+    .connect()
+    .then(() => {
+      cachedRedisClient = client;
+      return client;
+    })
+    .catch((err) => {
+      console.error(
+        '[api/redis] connect failed:',
+        err instanceof Error ? err.message : 'unknown error'
+      );
+      cachedRedisClient = null;
+      throw err;
+    })
+    .finally(() => {
+      cachedRedisConnectPromise = null;
+    });
+
+  return cachedRedisConnectPromise;
+}
 
 const MIN_FULL_STREAM_DURATION_SEC = 61;
 const MAX_SINGLE_DURATION_SEC = 900;
@@ -1898,25 +1942,63 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
     const now = Date.now();
     const dayKey = new Date(now).toISOString().slice(0, 10);
 
-    // Optional Upstash/Vercel KV persistence (privacy-safe: no PII, no raw IPs)
+    // Privacy-safe Redis persistence (no PII, no raw IPs, no secret logging).
+    // Supports REDIS_URL (e.g. Vercel Redis integration) with Upstash/Vercel KV REST fallback.
+    const redisUrl = (process.env.REDIS_URL || '').trim();
     const kvUrl = (process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL || '').replace(/\/+$/, '');
     const kvToken = (process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN || '').trim();
-    if (kvUrl && kvToken) {
+    const effectiveId = userId || anonId;
+    let stored = false;
+
+    if (redisUrl) {
+      try {
+        const redis = await getRedisClient();
+        if (redis) {
+          await redis.sAdd('metrics:all_anon', anonId);
+          await redis.sAdd(`metrics:dau:${dayKey}`, effectiveId);
+          if (userId) {
+            await redis.sAdd('metrics:all_users', userId);
+            await redis.hSet('metrics:anon_to_user', anonId, userId);
+          }
+          stored = true;
+        }
+      } catch (err) {
+        console.error(
+          '[api/ping] REDIS_URL write failed:',
+          err instanceof Error ? err.message : 'unknown error'
+        );
+      }
+    } else if (kvUrl && kvToken) {
       try {
         const headers = { Authorization: `Bearer ${kvToken}` };
-        const effectiveId = userId || anonId;
-        await fetch(`${kvUrl}/sadd/metrics:all_anon/${encodeURIComponent(anonId)}`, { method: 'POST', headers });
-        await fetch(`${kvUrl}/sadd/metrics:dau:${dayKey}/${encodeURIComponent(effectiveId)}`, { method: 'POST', headers });
+        const writes = [
+          fetch(`${kvUrl}/sadd/metrics:all_anon/${encodeURIComponent(anonId)}`, { method: 'POST', headers }),
+          fetch(`${kvUrl}/sadd/metrics:dau:${dayKey}/${encodeURIComponent(effectiveId)}`, { method: 'POST', headers }),
+        ];
         if (userId) {
-          await fetch(`${kvUrl}/sadd/metrics:all_users/${encodeURIComponent(userId)}`, { method: 'POST', headers });
-          await fetch(`${kvUrl}/hset/metrics:anon_to_user/${encodeURIComponent(anonId)}/${encodeURIComponent(userId)}`, { method: 'POST', headers });
+          writes.push(
+            fetch(`${kvUrl}/sadd/metrics:all_users/${encodeURIComponent(userId)}`, { method: 'POST', headers }),
+            fetch(`${kvUrl}/hset/metrics:anon_to_user/${encodeURIComponent(anonId)}/${encodeURIComponent(userId)}`, { method: 'POST', headers })
+          );
         }
-      } catch {
-        // Non-fatal
+        const results = await Promise.all(writes);
+        const failed = results.find((r) => !r.ok);
+        if (failed) {
+          console.error(`[api/ping] KV REST write failed with HTTP ${failed.status}`);
+        } else {
+          stored = true;
+        }
+      } catch (err) {
+        console.error(
+          '[api/ping] KV REST write failed:',
+          err instanceof Error ? err.message : 'unknown error'
+        );
       }
+    } else {
+      console.warn('[api/ping] No Redis env var configured (REDIS_URL or KV_REST_API_URL/TOKEN)');
     }
 
-    sendJson(res, 200, { ok: true, platform, versionCode, linked: Boolean(userId) });
+    sendJson(res, 200, { ok: true, stored, platform, versionCode, linked: Boolean(userId) });
     return;
   }
   if (url.pathname === '/api/audio-proxy') {
