@@ -29,7 +29,7 @@ import type { ListeningStats, Playlist, Track } from '../types/music';
 import { formatTime } from '../utils/format';
 import { ArtworkImage } from './ArtworkImage';
 import { DownloadButton } from './DownloadButton';
-import { PWAInstallButton } from './PWAInstallButton';
+import { AndroidApkDownloadButton, PWAInstallButton } from './PWAInstallButton';
 
 interface HomeViewProps {
   tracks: Track[];
@@ -596,8 +596,9 @@ export function HomeView({
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
-          <div className="hidden sm:flex">
+          <div className="hidden sm:flex items-center gap-2">
             <PWAInstallButton compact />
+            <AndroidApkDownloadButton compact />
           </div>
           <button
             type="button"
@@ -620,6 +621,12 @@ export function HomeView({
           </button>
         </div>
       </header>
+
+      {/* Mobile quick install row (web/non-APK sessions) */}
+      <div className="flex sm:hidden flex-wrap items-center gap-2 empty:hidden">
+        <PWAInstallButton compact />
+        <AndroidApkDownloadButton compact />
+      </div>
 
       {/* REPLAY '26 Pill Badge Row */}
       <div className="flex items-center justify-between gap-3">

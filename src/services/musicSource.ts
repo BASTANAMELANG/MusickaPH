@@ -1743,7 +1743,7 @@ class CompositeMusicSource {
 
     try {
       const resolveEndpoint = resolveApiUrl(`/api/resolve-stream?${params.toString()}`);
-      const res = await fetchWithTimeout(resolveEndpoint, 14000);
+      const res = await fetchWithTimeout(resolveEndpoint, 8000);
       if (!res.ok) {
         let detail = '';
         try {
@@ -1853,7 +1853,7 @@ class CompositeMusicSource {
     } catch (err) {
       const reason =
         err instanceof DOMException && err.name === 'AbortError'
-          ? 'Stream resolver timed out (14s)'
+          ? 'Stream resolver timed out (8s)'
           : `Stream resolver unreachable: ${err instanceof Error ? err.message : String(err)}`;
       this.lastResolveFailureReason = reason;
       console.warn(`[musicSource] ${reason} for "${cleanTitle} - ${cleanArtist}"`);
@@ -1865,12 +1865,20 @@ class CompositeMusicSource {
    * Pre-resolve a track silently on hover/focus/queue-ahead so clicking Play starts immediately.
    */
   preResolveTrack(track: Track): void {
-    if (!track?.track_id || !track.title) return;
+    void this.preResolveTrackWithCandidates(track);
+  }
+
+  /**
+   * Pre-resolve a track and return its cached/resolved candidates so the player can warm up
+   * a hidden <audio> element before Next/auto-advance.
+   */
+  preResolveTrackWithCandidates(track: Track): Promise<StreamCandidate[]> {
+    if (!track?.track_id || !track.title) return Promise.resolve([]);
     const prefs = readPlayerPreferences();
     const cacheKey = `${track.track_id}::${prefs.audioQuality}`;
-    if (this.getCachedResolvedCandidates(cacheKey)) return;
-    if (this.inFlightStreamResolves.has(cacheKey)) return;
-    void this.resolveAndCacheBackendCandidates(track, cacheKey).catch(() => {});
+    const cached = this.getCachedResolvedCandidates(cacheKey);
+    if (cached && cached.length > 0) return Promise.resolve(cached);
+    return this.resolveAndCacheBackendCandidates(track, cacheKey).catch(() => []);
   }
 
   private async resolveAndCacheBackendCandidates(

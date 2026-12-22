@@ -26,7 +26,7 @@ import type {
   StorageCapMb,
 } from '../services/playerPrefs';
 import type { SupabaseConfig } from '../types/music';
-import { PWAInstallButton } from './PWAInstallButton';
+import { AndroidApkDownloadButton, PWAInstallButton } from './PWAInstallButton';
 
 type SettingsTab = 'playback' | 'storage' | 'cloud';
 
@@ -383,6 +383,7 @@ export function SettingsModal({
               )}
 
               <PWAInstallButton />
+              <AndroidApkDownloadButton />
 
               {appVersion.isNative && (
                 <div className="rounded-2xl bg-[#1A1A1A] border border-white/[0.07] px-4 py-3.5 flex items-center justify-between gap-3">

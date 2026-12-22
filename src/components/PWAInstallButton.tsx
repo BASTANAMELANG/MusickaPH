@@ -1,6 +1,127 @@
-import { Download, Share, Smartphone, WifiOff, X } from 'lucide-react';
-import { useState } from 'react';
+import { Capacitor } from '@capacitor/core';
+import { Download, ExternalLink, Share, Smartphone, WifiOff, X } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import { useOnlineStatus, usePWAInstall } from '../hooks/usePWAInstall';
+
+const FALLBACK_APK_RELEASE_URL = 'https://github.com/BASTANAMELANG/MusickaPH/releases/tag/v1.0.0';
+
+interface ApkManifestInfo {
+  url: string;
+  versionName: string | null;
+}
+
+let cachedApkManifestPromise: Promise<ApkManifestInfo> | null = null;
+
+function isSafeHttpUrl(rawUrl: string): boolean {
+  try {
+    const parsed = new URL(rawUrl);
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:';
+  } catch {
+    return false;
+  }
+}
+
+function loadApkManifestInfo(): Promise<ApkManifestInfo> {
+  if (cachedApkManifestPromise) return cachedApkManifestPromise;
+
+  cachedApkManifestPromise = (async () => {
+    try {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 5000);
+      try {
+        const res = await fetch('/version.json', {
+          method: 'GET',
+          cache: 'no-store',
+          headers: { Accept: 'application/json' },
+          signal: controller.signal,
+        });
+        if (!res.ok) {
+          return { url: FALLBACK_APK_RELEASE_URL, versionName: null };
+        }
+        const data = (await res.json()) as { apkUrl?: unknown; versionName?: unknown };
+        const apkUrl = typeof data.apkUrl === 'string' ? data.apkUrl.trim() : '';
+        const versionName = typeof data.versionName === 'string' ? data.versionName.trim() : '';
+        return {
+          url: apkUrl && isSafeHttpUrl(apkUrl) ? apkUrl : FALLBACK_APK_RELEASE_URL,
+          versionName: versionName || null,
+        };
+      } finally {
+        clearTimeout(timer);
+      }
+    } catch {
+      return { url: FALLBACK_APK_RELEASE_URL, versionName: null };
+    }
+  })();
+
+  return cachedApkManifestPromise;
+}
+
+interface AndroidApkDownloadButtonProps {
+  compact?: boolean;
+}
+
+export function AndroidApkDownloadButton({ compact = false }: AndroidApkDownloadButtonProps) {
+  const [manifest, setManifest] = useState<ApkManifestInfo>({
+    url: FALLBACK_APK_RELEASE_URL,
+    versionName: null,
+  });
+
+  const isNativeApk = typeof window !== 'undefined' && Capacitor.isNativePlatform();
+
+  useEffect(() => {
+    if (isNativeApk) return;
+    let active = true;
+    void loadApkManifestInfo().then((info) => {
+      if (active) setManifest(info);
+    });
+    return () => {
+      active = false;
+    };
+  }, [isNativeApk]);
+
+  if (isNativeApk) return null;
+
+  if (compact) {
+    return (
+      <a
+        href={manifest.url}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="px-3 py-1.5 rounded-full bg-amber-400/15 hover:bg-amber-400/25 border border-amber-300/30 text-amber-200 text-xs font-medium inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+      >
+        <Smartphone size={13} className="text-amber-300" />
+        <span>Download APK</span>
+      </a>
+    );
+  }
+
+  return (
+    <a
+      href={manifest.url}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="w-full rounded-2xl bg-amber-400/10 hover:bg-amber-400/18 border border-amber-300/30 px-4 py-3 flex items-center justify-between gap-3 text-white transition-colors"
+    >
+      <span className="flex items-center gap-2.5 min-w-0">
+        <span className="w-8 h-8 rounded-xl bg-amber-400/20 flex items-center justify-center text-amber-300 shrink-0">
+          <Smartphone size={15} />
+        </span>
+        <span className="min-w-0">
+          <span className="block text-xs font-semibold text-white truncate">
+            Download Android APK
+          </span>
+          <span className="block text-[11px] text-amber-200/80 font-mono-num truncate">
+            {manifest.versionName ? `v${manifest.versionName} · Direct install` : 'Latest release on GitHub'}
+          </span>
+        </span>
+      </span>
+      <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-300 shrink-0">
+        <Download size={13} />
+        <ExternalLink size={11} />
+      </span>
+    </a>
+  );
+}
 
 interface PWAInstallButtonProps {
   compact?: boolean;

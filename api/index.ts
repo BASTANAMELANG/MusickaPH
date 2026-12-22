@@ -5,7 +5,29 @@ import { Readable } from 'node:stream';
 
 const MIN_FULL_STREAM_DURATION_SEC = 61;
 const MAX_SINGLE_DURATION_SEC = 900;
-const REQUEST_TIMEOUT_MS = 4500;
+const REQUEST_TIMEOUT_MS = 3500;
+const EARLY_RESOLVE_GRACE_MS = 250;
+const ANY_MATCH_GRACE_MS = 1200;
+const RESOLVE_CACHE_TTL_MS = 5 * 60 * 1000;
+const RESOLVE_CACHE_MAX_ENTRIES = 200;
+
+interface CachedResolvePayload {
+  payload: Record<string, unknown>;
+  expiresAt: number;
+}
+
+// Keyed by globalThis.fetch reference so production shares one cache while mocked test fetches stay isolated.
+const resolveCacheByFetch = new WeakMap<typeof fetch, Map<string, CachedResolvePayload>>();
+
+function getResolveCache(): Map<string, CachedResolvePayload> {
+  const key = globalThis.fetch;
+  let cache = resolveCacheByFetch.get(key);
+  if (!cache) {
+    cache = new Map();
+    resolveCacheByFetch.set(key, cache);
+  }
+  return cache;
+}
 const SOUNDCLOUD_USER_AGENT =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36';
 const AUDIUS_HOSTS = [
@@ -1191,8 +1213,7 @@ async function searchYouTubeInnertube(title: string, artist: string, duration: n
     },
   ];
   const resolved = await Promise.all(matches.slice(0, 2).map(async (item) => {
-    let failure = 'no_stream_url';
-    for (const playerClient of playerClients) {
+    const clientAttempts = playerClients.map(async (playerClient) => {
       const playerUrl = new URL('https://www.youtube.com/youtubei/v1/player');
       playerUrl.searchParams.set('prettyPrint', 'false');
       playerUrl.searchParams.set('key', apiKey);
@@ -1221,12 +1242,11 @@ async function searchYouTubeInnertube(title: string, artist: string, duration: n
             racyCheckOk: true,
           }),
         },
-        3000,
+        2800,
         true
       );
       if (playerResult.diagnostic) {
-        failure = `player_${playerResult.diagnostic}`;
-        continue;
+        throw new Error(`player_${playerResult.diagnostic}`);
       }
 
       const payload = playerResult.payload as {
@@ -1239,8 +1259,7 @@ async function searchYouTubeInnertube(title: string, artist: string, duration: n
       const actualDuration = parseDuration(payload?.videoDetails?.lengthSeconds || item.duration);
       const match = matchesTrack(actualTitle, actualArtist, actualDuration, title, artist, duration);
       if (!match.accepted) {
-        failure = match.reason;
-        continue;
+        throw new Error(match.reason);
       }
 
       const audioFormats = (payload?.streamingData?.adaptiveFormats || [])
@@ -1268,23 +1287,28 @@ async function searchYouTubeInnertube(title: string, artist: string, duration: n
         ].filter((format) => Boolean(format.signatureCipher || format.cipher)).length;
         const status = payload?.playabilityStatus?.status || 'unknown';
         const reason = payload?.playabilityStatus?.reason?.slice(0, 80);
-        failure = `no_stream_url:${status}; adaptive=${adaptiveCount}; progressive=${progressiveCount}; ciphered=${cipheredCount}${reason ? `; ${reason}` : ''}`;
-        continue;
+        throw new Error(`no_stream_url:${status}; adaptive=${adaptiveCount}; progressive=${progressiveCount}; ciphered=${cipheredCount}${reason ? `; ${reason}` : ''}`);
       }
-      return {
-        candidates: formats.map((format) => candidate(
-          format.url!,
-          'youtube',
-          String(format.mimeType || format.type || 'audio/mp4').split(';')[0],
-          actualDuration,
-          cleanText(actualTitle),
-          cleanText(actualArtist),
-          match.matchConfidence
-        )),
-        failure: '',
-      };
+      return formats.map((format) => candidate(
+        format.url!,
+        'youtube',
+        String(format.mimeType || format.type || 'audio/mp4').split(';')[0],
+        actualDuration,
+        cleanText(actualTitle),
+        cleanText(actualArtist),
+        match.matchConfidence
+      ));
+    });
+    try {
+      const winner = await Promise.any(clientAttempts);
+      return { candidates: winner, failure: '' };
+    } catch (aggregate) {
+      const reasons =
+        aggregate instanceof AggregateError
+          ? aggregate.errors.map((err) => (err instanceof Error ? err.message : String(err)))
+          : ['no_stream_url'];
+      return { candidates: [], failure: reasons[reasons.length - 1] || 'no_stream_url' };
     }
-    return { candidates: [], failure };
   }));
   const candidates = [...new Map(resolved.flatMap((result) => result.candidates).map((item) => [item.url, item])).values()].slice(0, 3);
   const failures = resolved.map((result) => result.failure).filter(Boolean);
@@ -1768,6 +1792,15 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
   }
 
   const quality = url.searchParams.get('quality') === 'saver' ? 'saver' : 'high';
+  const cacheKey = `${normalizeKey(title)}|${normalizeKey(artist)}|${Math.round(duration)}|${videoId}|${quality}`;
+  const resolveCache = getResolveCache();
+  const cached = resolveCache.get(cacheKey);
+  if (cached && cached.expiresAt > Date.now()) {
+    res.setHeader('Cache-Control', 'public, max-age=180, s-maxage=300');
+    sendJson(res, 200, cached.payload);
+    return;
+  }
+
   const diagnostics: Record<string, string> = {};
   const jobs: Array<{ source: StreamSource; search: Promise<ProviderResult> }> = [];
   if (title || videoId) {
@@ -1788,23 +1821,6 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
     );
   }
 
-  const settled = await Promise.all(jobs.map(async ({ source, search }) => {
-      try {
-        return { source, result: await search };
-      } catch (error) {
-        return {
-          source,
-          result: {
-            candidates: [],
-            diagnostic: error instanceof Error && error.name === 'AbortError' ? 'timeout' : 'provider_error',
-          },
-        };
-      }
-    }));
-  const candidates = settled.flatMap(({ source, result }) => {
-    diagnostics[source] = result.diagnostic;
-    return result.candidates;
-  });
   const sourceRank: Record<StreamSource, number> = {
     jiosaavn: 0,
     soundcloud: 1,
@@ -1816,17 +1832,74 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
     jamendo: 6,
     internetarchive: 7,
   };
-  const ordered = [...new Map(candidates.map((item) => [item.url, item])).values()]
-    .filter((item) => {
-      if (item.duration < MIN_FULL_STREAM_DURATION_SEC ||
-          item.duration > MAX_SINGLE_DURATION_SEC ||
-          item.isPreview !== false) return false;
-      if (isCompilationContent(item.title, item.duration)) {
-        diagnostics[item.source] = compilationDiagnostic(item.title, item.duration);
-        return false;
-      }
-      return true;
-    })
+
+  const isPlayableCandidate = (item: StreamCandidate): boolean =>
+    item.duration >= MIN_FULL_STREAM_DURATION_SEC &&
+    item.duration <= MAX_SINGLE_DURATION_SEC &&
+    item.isPreview === false &&
+    !isCompilationContent(item.title, item.duration);
+
+  // Return as soon as a fast verified stream arrives (after a short grace window to pick a better peer)
+  // rather than blocking playback on the slowest provider or dead mirrors.
+  const collectedCandidates: StreamCandidate[] = [];
+  await new Promise<void>((resolveRace) => {
+    let remaining = jobs.length;
+    let finished = false;
+    let earlyTimer: ReturnType<typeof setTimeout> | null = null;
+    let anyMatchTimer: ReturnType<typeof setTimeout> | null = null;
+
+    const finish = () => {
+      if (finished) return;
+      finished = true;
+      if (earlyTimer) clearTimeout(earlyTimer);
+      if (anyMatchTimer) clearTimeout(anyMatchTimer);
+      resolveRace();
+    };
+
+    if (remaining === 0) {
+      finish();
+      return;
+    }
+
+    for (const { source, search } of jobs) {
+      void search
+        .catch((error): ProviderResult => ({
+          candidates: [],
+          diagnostic: error instanceof Error && error.name === 'AbortError' ? 'timeout' : 'provider_error',
+        }))
+        .then((result) => {
+          remaining -= 1;
+          if (finished) return;
+
+          diagnostics[source] = result.diagnostic;
+          for (const item of result.candidates) {
+            if (isCompilationContent(item.title, item.duration)) {
+              diagnostics[item.source] = compilationDiagnostic(item.title, item.duration);
+              continue;
+            }
+            if (isPlayableCandidate(item)) {
+              collectedCandidates.push(item);
+            }
+          }
+
+          if (remaining === 0) {
+            finish();
+            return;
+          }
+
+          const hasFastHighConfidence = collectedCandidates.some(
+            (item) => (item.matchConfidence || 0) >= 85
+          );
+          if (hasFastHighConfidence && !earlyTimer) {
+            earlyTimer = setTimeout(finish, EARLY_RESOLVE_GRACE_MS);
+          } else if (collectedCandidates.length > 0 && !anyMatchTimer) {
+            anyMatchTimer = setTimeout(finish, ANY_MATCH_GRACE_MS);
+          }
+        });
+    }
+  });
+
+  const ordered = [...new Map(collectedCandidates.map((item) => [item.url, item])).values()]
     .sort((a, b) => (b.matchConfidence || 0) - (a.matchConfidence || 0) || sourceRank[a.source] - sourceRank[b.source])
     .slice(0, 8);
 
@@ -1840,11 +1913,22 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
     });
     return;
   }
-  sendJson(res, 200, {
+
+  const responsePayload = {
     resolved: true,
     streamUrl: ordered[0].url,
     candidates: ordered,
     reason: null,
     diagnostics,
+  };
+  if (resolveCache.size >= RESOLVE_CACHE_MAX_ENTRIES) {
+    const oldestKey = resolveCache.keys().next().value;
+    if (oldestKey !== undefined) resolveCache.delete(oldestKey);
+  }
+  resolveCache.set(cacheKey, {
+    payload: responsePayload,
+    expiresAt: Date.now() + RESOLVE_CACHE_TTL_MS,
   });
+  res.setHeader('Cache-Control', 'public, max-age=180, s-maxage=300');
+  sendJson(res, 200, responsePayload);
 }

@@ -28,7 +28,8 @@ interface UseAudioPlayerOptions {
   equalizerBands?: EqualizerBands;
 }
 
-const CANDIDATE_LOAD_TIMEOUT_MS = 8000;
+const CANDIDATE_LOAD_TIMEOUT_MS = 5000;
+const BUFFERING_INDICATOR_DELAY_MS = 300;
 const PLAYBACK_POS_STORAGE_KEY = 'musicka_playback_pos_v1';
 
 interface SavedPlaybackPosition {
@@ -80,7 +81,9 @@ export function useAudioPlayer(options: UseAudioPlayerOptions = {}) {
   } = options;
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const preloadAudioRef = useRef<HTMLAudioElement | null>(null);
   const fadeOutAudioRef = useRef<HTMLAudioElement | null>(null);
+  const bufferingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const eqEngineRef = useRef<AudioEqualizerEngine | null>(null);
   const eqAttachedRef = useRef(false);
   const crossfadeTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -159,6 +162,22 @@ export function useAudioPlayer(options: UseAudioPlayerOptions = {}) {
   const notifPermissionRequestedRef = useRef(false);
   const lastNativeSyncAtRef = useRef(0);
 
+  const clearBufferingIndicator = useCallback(() => {
+    if (bufferingTimerRef.current) {
+      clearTimeout(bufferingTimerRef.current);
+      bufferingTimerRef.current = null;
+    }
+    setIsBuffering(false);
+  }, []);
+
+  const scheduleBufferingIndicator = useCallback(() => {
+    if (bufferingTimerRef.current) return;
+    bufferingTimerRef.current = setTimeout(() => {
+      bufferingTimerRef.current = null;
+      setIsBuffering(true);
+    }, BUFFERING_INDICATOR_DELAY_MS);
+  }, []);
+
   // Initialize single persistent HTMLAudioElement
   useEffect(() => {
     const audio = new Audio();
@@ -175,17 +194,18 @@ export function useAudioPlayer(options: UseAudioPlayerOptions = {}) {
     const onPlaying = () => {
       wantsPlaybackRef.current = true;
       setIsPlaying(true);
-      setIsBuffering(false);
+      clearBufferingIndicator();
       setPlaybackError(null);
     };
     const onPause = () => {
       setIsPlaying(false);
+      clearBufferingIndicator();
     };
     const onWaiting = () => {
-      setIsBuffering(true);
+      scheduleBufferingIndicator();
     };
     const onCanPlay = () => {
-      setIsBuffering(false);
+      clearBufferingIndicator();
     };
 
     audio.addEventListener('timeupdate', onTimeUpdate);
@@ -202,8 +222,15 @@ export function useAudioPlayer(options: UseAudioPlayerOptions = {}) {
       audio.removeEventListener('pause', onPause);
       audio.removeEventListener('waiting', onWaiting);
       audio.removeEventListener('canplay', onCanPlay);
+      clearBufferingIndicator();
       audio.pause();
       audio.src = '';
+      if (preloadAudioRef.current) {
+        preloadAudioRef.current.pause();
+        preloadAudioRef.current.removeAttribute('src');
+        preloadAudioRef.current.load();
+        preloadAudioRef.current = null;
+      }
       eqEngineRef.current?.dispose();
       eqEngineRef.current = null;
       eqAttachedRef.current = false;
@@ -362,7 +389,7 @@ export function useAudioPlayer(options: UseAudioPlayerOptions = {}) {
             isPreviewModeRef.current = candidate.isPreview;
             setIsPreviewMode(candidate.isPreview);
             setIsPlaying(true);
-            setIsBuffering(false);
+            clearBufferingIndicator();
             setPlaybackError(null);
             setActiveCandidateIndex(candidateIndexRef.current);
             setAvailableCandidates([...streamCandidatesRef.current]);
@@ -493,7 +520,7 @@ export function useAudioPlayer(options: UseAudioPlayerOptions = {}) {
       }
 
       setPlaybackError(null);
-      setIsBuffering(true);
+      scheduleBufferingIndicator();
       setIsPlaying(false);
       isPreviewModeRef.current = false;
       setIsPreviewMode(false);
@@ -531,7 +558,7 @@ export function useAudioPlayer(options: UseAudioPlayerOptions = {}) {
           const ok = await attemptPlayCandidate(offlineCandidate, track, sessionId);
           if (!ok && sessionId === loadSessionIdRef.current) {
             setIsPlaying(false);
-            setIsBuffering(false);
+            clearBufferingIndicator();
             setPlaybackError('Could not play saved offline track.');
           }
           return;
@@ -539,7 +566,7 @@ export function useAudioPlayer(options: UseAudioPlayerOptions = {}) {
 
         if (isOffline) {
           setIsPlaying(false);
-          setIsBuffering(false);
+          clearBufferingIndicator();
           setPlaybackError(
             offlineModeRef.current
               ? 'Offline Mode is on — this track is not saved in Local Music.'
@@ -570,13 +597,13 @@ export function useAudioPlayer(options: UseAudioPlayerOptions = {}) {
       const recovered = await tryNextStreamMirror(track, sessionId);
       if (!recovered && sessionId === loadSessionIdRef.current) {
         setIsPlaying(false);
-        setIsBuffering(false);
+        clearBufferingIndicator();
         setPlaybackError(
           'All stream mirrors are currently unreachable for this track. Try another result or switch source.'
         );
       }
     },
-    [attemptPlayCandidate, tryNextStreamMirror]
+    [attemptPlayCandidate, clearBufferingIndicator, scheduleBufferingIndicator, tryNextStreamMirror]
   );
 
   const playIndex = useCallback(
@@ -954,7 +981,7 @@ export function useAudioPlayer(options: UseAudioPlayerOptions = {}) {
     };
   }, []);
 
-  // Pre-resolve the next queued track silently as soon as playback starts so Next/auto-advance is instant
+  // Pre-resolve and warm up the next queued track silently so Next/auto-advance starts instantly
   useEffect(() => {
     if (!currentTrack || offlineModeRef.current) return;
     if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
@@ -963,10 +990,29 @@ export function useAudioPlayer(options: UseAudioPlayerOptions = {}) {
     if (!upcoming || preloadedNextTrackIdRef.current === upcoming.track_id) return;
     if (isTrackDownloadedRef.current?.(upcoming.track_id)) return;
     preloadedNextTrackIdRef.current = upcoming.track_id;
+    let cancelled = false;
     const timer = window.setTimeout(() => {
-      musicSource.preResolveTrack(upcoming);
-    }, 350);
-    return () => window.clearTimeout(timer);
+      void musicSource.preResolveTrackWithCandidates(upcoming).then((candidates) => {
+        if (cancelled) return;
+        const firstUrl = candidates[0]?.url;
+        if (!firstUrl) return;
+        if (!preloadAudioRef.current) {
+          const el = new Audio();
+          el.muted = true;
+          el.preload = 'auto';
+          preloadAudioRef.current = el;
+        }
+        const preloader = preloadAudioRef.current;
+        if (preloader.src !== firstUrl) {
+          preloader.src = firstUrl;
+          preloader.load();
+        }
+      });
+    }, 80);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
   }, [currentTrack, currentIndex, queue]);
 
   // Throttled playback timestamp persistence for resume support
