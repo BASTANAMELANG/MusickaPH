@@ -1,7 +1,7 @@
 {
-  "versionCode": 14,
-  "versionName": "1.5.2",
-  "apkUrl": "https://github.com/BASTANAMELANG/MusickaPH/releases/download/v1.5.2/MusickaPH-v1.5.2.apk",
+  "versionCode": 15,
+  "versionName": "1.5.3",
+  "apkUrl": "https://github.com/BASTANAMELANG/MusickaPH/releases/download/v1.5.3/MusickaPH-v1.5.3.apk",
   "notes": [
     "Faster track start with preloading and stream fallback.",
     "Synced and auto-scrolling lyrics fix.",
@@ -10,5 +10,5 @@
   ],
   "mandatory": true,
   "forceUpdate": true,
-  "minVersionCode": 14
+  "minVersionCode": 15
 }

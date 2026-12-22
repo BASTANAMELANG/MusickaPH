@@ -1878,6 +1878,47 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
     });
     return;
   }
+  if (url.pathname === '/api/ping') {
+    if (req.method !== 'POST') {
+      sendJson(res, 405, { ok: false, error: 'Method not allowed' });
+      return;
+    }
+    const body = await readJsonBody(req);
+    const anonId = typeof body.anon_id === 'string' ? body.anon_id.trim().slice(0, 80) : '';
+    if (!anonId) {
+      sendJson(res, 400, { ok: false, error: 'anon_id is required' });
+      return;
+    }
+    const userId = typeof body.user_id === 'string' ? body.user_id.trim().slice(0, 80) : '';
+    const platform = body.platform === 'android_apk' ? 'android_apk' : 'web';
+    const versionCode =
+      typeof body.versionCode === 'number' && Number.isFinite(body.versionCode)
+        ? Math.floor(body.versionCode)
+        : 0;
+    const now = Date.now();
+    const dayKey = new Date(now).toISOString().slice(0, 10);
+
+    // Optional Upstash/Vercel KV persistence (privacy-safe: no PII, no raw IPs)
+    const kvUrl = (process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL || '').replace(/\/+$/, '');
+    const kvToken = (process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN || '').trim();
+    if (kvUrl && kvToken) {
+      try {
+        const headers = { Authorization: `Bearer ${kvToken}` };
+        const effectiveId = userId || anonId;
+        await fetch(`${kvUrl}/sadd/metrics:all_anon/${encodeURIComponent(anonId)}`, { method: 'POST', headers });
+        await fetch(`${kvUrl}/sadd/metrics:dau:${dayKey}/${encodeURIComponent(effectiveId)}`, { method: 'POST', headers });
+        if (userId) {
+          await fetch(`${kvUrl}/sadd/metrics:all_users/${encodeURIComponent(userId)}`, { method: 'POST', headers });
+          await fetch(`${kvUrl}/hset/metrics:anon_to_user/${encodeURIComponent(anonId)}/${encodeURIComponent(userId)}`, { method: 'POST', headers });
+        }
+      } catch {
+        // Non-fatal
+      }
+    }
+
+    sendJson(res, 200, { ok: true, platform, versionCode, linked: Boolean(userId) });
+    return;
+  }
   if (url.pathname === '/api/audio-proxy') {
     await handleAudioProxy(req, res, url.searchParams.get('url') || '');
     return;
