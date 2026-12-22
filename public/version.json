@@ -1,7 +1,7 @@
 {
   "versionCode": 2,
   "versionName": "1.1.0",
-  "apkUrl": "https://github.com/BASTANAMELANG/MusickaPH/releases/download/v1.1.0/app-debug.apk",
+  "apkUrl": "https://github.com/BASTANAMELANG/MusickaPH/releases/download/v1.1.0/MusickaPH-v1.1.0.apk",
   "notes": [
     "Faster track start with preloading and stream fallback.",
     "Synced and auto-scrolling lyrics fix.",
