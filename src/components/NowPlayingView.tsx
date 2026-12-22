@@ -286,6 +286,7 @@ export function NowPlayingView({
   const userScrollTimerRef = useRef<number | null>(null);
   const hasInitialLyricsScrollRef = useRef(false);
   const isUserScrollingRef = useRef(false);
+  const isProgrammaticScrollRef = useRef(false);
   const [isUserScrollingLyrics, setIsUserScrollingLyrics] = useState(false);
 
   const touchStartRef = useRef<{ x: number; y: number } | null>(null);
@@ -355,10 +356,10 @@ export function NowPlayingView({
   const hasSyncedLyrics = lyrics.synced.length > 0;
   const adjustedLyricTime = currentTime + lyricOffset;
 
-  // Binary search driven directly from playback time + user offset
+  // Binary search with small lookahead tolerance (+0.15s) so active line highlights right on cue
   const activeLineIndex = useMemo(() => {
     if (!hasSyncedLyrics) return -1;
-    return findActiveLyricIndex(lyrics.synced, adjustedLyricTime);
+    return findActiveLyricIndex(lyrics.synced, adjustedLyricTime + 0.15);
   }, [hasSyncedLyrics, lyrics.synced, adjustedLyricTime]);
 
   // Cancel any running custom scroll animation
@@ -367,6 +368,7 @@ export function NowPlayingView({
       cancelAnimationFrame(scrollAnimFrameRef.current);
       scrollAnimFrameRef.current = null;
     }
+    isProgrammaticScrollRef.current = false;
   };
 
   // Smooth cubic ease-out scroll placing the active line at ~40% down the viewport
@@ -395,7 +397,11 @@ export function NowPlayingView({
       window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
     if (instant || prefersReducedMotion || Math.abs(targetScrollTop - container.scrollTop) < 2) {
+      isProgrammaticScrollRef.current = true;
       container.scrollTop = targetScrollTop;
+      requestAnimationFrame(() => {
+        isProgrammaticScrollRef.current = false;
+      });
       return;
     }
 
@@ -403,10 +409,12 @@ export function NowPlayingView({
     const distance = targetScrollTop - startScrollTop;
     const durationMs = Math.min(620, Math.max(320, Math.abs(distance) * 1.1));
     const startTime = performance.now();
+    isProgrammaticScrollRef.current = true;
 
     const step = (now: number) => {
       if (isUserScrollingRef.current) {
         scrollAnimFrameRef.current = null;
+        isProgrammaticScrollRef.current = false;
         return;
       }
       const elapsed = now - startTime;
@@ -417,6 +425,9 @@ export function NowPlayingView({
         scrollAnimFrameRef.current = requestAnimationFrame(step);
       } else {
         scrollAnimFrameRef.current = null;
+        requestAnimationFrame(() => {
+          isProgrammaticScrollRef.current = false;
+        });
       }
     };
 
@@ -1426,7 +1437,7 @@ export function NowPlayingView({
                     <p className="font-display text-xl sm:text-2xl font-bold leading-snug text-white line-clamp-3 group-hover:opacity-90">
                       {firstPlainLines.slice(0, 3).join('\n')}
                     </p>
-                    <span className="inline-block text-xs text-white/60">Tap for full lyrics</span>
+                    <span className="inline-block text-xs text-white/60">Tap for full lyrics · Not synced</span>
                   </button>
                 ) : (
                   <div className="space-y-2.5">
@@ -1537,6 +1548,8 @@ export function NowPlayingView({
             style={{
               backgroundColor: 'rgba(8, 8, 12, 0.86)',
               backgroundImage: `linear-gradient(180deg, ${palette.topTint} 0%, ${palette.darkBg} 100%)`,
+              paddingTop: 'env(safe-area-inset-top, 0px)',
+              paddingBottom: 'env(safe-area-inset-bottom, 0px)',
             }}
           >
             <div className="flex items-center justify-between gap-3 px-5 py-4 border-b border-white/[0.1]">
@@ -1580,6 +1593,11 @@ export function NowPlayingView({
                 ref={lyricsContainerRef}
                 onWheel={handleLyricsUserScrollIntent}
                 onTouchMove={handleLyricsUserScrollIntent}
+                onScroll={() => {
+                  if (!isProgrammaticScrollRef.current && hasSyncedLyrics && !isEditingLyrics) {
+                    handleLyricsUserScrollIntent();
+                  }
+                }}
                 className={`flex-1 overflow-y-auto no-scrollbar px-6 ${
                   !isEditingLyrics && lyrics.synced.length > 0 ? 'lyrics-scroll-mask py-0' : 'py-6'
                 }`}

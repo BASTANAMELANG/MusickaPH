@@ -52,6 +52,7 @@ interface SettingsModalProps {
   updateStatusMessage: string | null;
   updateStatusTone: 'neutral' | 'success' | 'error' | null;
   onCheckForUpdates: () => Promise<void>;
+  onOpenDownloadPage?: () => void;
 }
 
 const TABS: Array<{ id: SettingsTab; label: string }> = [
@@ -82,6 +83,7 @@ export function SettingsModal({
   updateStatusMessage,
   updateStatusTone,
   onCheckForUpdates,
+  onOpenDownloadPage,
 }: SettingsModalProps) {
   const [activeTab, setActiveTab] = useState<SettingsTab>('playback');
   const [url, setUrl] = useState(supabaseConfig.url);
@@ -384,6 +386,20 @@ export function SettingsModal({
 
               <PWAInstallButton />
               <AndroidApkDownloadButton />
+              {!appVersion.isNative && (
+                <a
+                  href="/download"
+                  onClick={(e) => {
+                    if (onOpenDownloadPage) {
+                      e.preventDefault();
+                      onOpenDownloadPage();
+                    }
+                  }}
+                  className="block text-center text-[11px] font-medium text-[#9CA3AF] hover:text-amber-300 transition-colors pt-0.5"
+                >
+                  Open full download &amp; install guide (/download) →
+                </a>
+              )}
 
               {appVersion.isNative && (
                 <div className="rounded-2xl bg-[#1A1A1A] border border-white/[0.07] px-4 py-3.5 flex items-center justify-between gap-3">

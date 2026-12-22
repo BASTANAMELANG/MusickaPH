@@ -8,6 +8,7 @@ import {
   MobilePlaylistsSheet,
 } from './components/CreatePlaylistModal';
 import { DownloadsView } from './components/DownloadsView';
+import { DownloadPage } from './components/DownloadPage';
 import { EqualizerModal } from './components/EqualizerModal';
 import { HomeView } from './components/HomeView';
 import { ImportPlaylistModal } from './components/ImportPlaylistModal';
@@ -69,6 +70,12 @@ interface ConfirmState {
   onConfirm: () => void;
 }
 
+function isDownloadPageRoute(): boolean {
+  const path = window.location.pathname.replace(/\/+$/, '').toLowerCase();
+  const hash = window.location.hash.replace(/^#\/?/, '').trim().toLowerCase();
+  return path === '/download' || hash === 'download';
+}
+
 function parseHashRoute(): { nav: NavSection; replay: boolean } {
   const raw = window.location.hash.replace(/^#\/?/, '').trim();
   if (!raw || raw === 'home') return { nav: { type: 'home' }, replay: false };
@@ -112,6 +119,7 @@ function toHashRoute(nav: NavSection, replay: boolean): string {
 
 export default function App() {
   const initialRoute = useRef(parseHashRoute());
+  const [downloadPageOpen, setDownloadPageOpen] = useState<boolean>(() => isDownloadPageRoute());
   const [activeNav, setActiveNav] = useState<NavSection>(initialRoute.current.nav);
   const [selectedGenre, setSelectedGenre] = useState<string>('All');
   const [discoveryTracks, setDiscoveryTracks] = useState<Track[]>([]);
@@ -275,9 +283,31 @@ export default function App() {
     }
   }, [handleNavigate]);
 
+  const handleOpenDownloadPage = useCallback(() => {
+    setSettingsOpen(false);
+    setDownloadPageOpen(true);
+    if (window.location.pathname !== '/download') {
+      window.history.pushState(null, '', '/download');
+    }
+  }, []);
+
+  const handleCloseDownloadPage = useCallback(() => {
+    setDownloadPageOpen(false);
+    if (window.location.pathname.replace(/\/+$/, '').toLowerCase() === '/download') {
+      window.history.pushState(null, '', '/#/home');
+    } else if (window.location.hash.replace(/^#\/?/, '').toLowerCase() === 'download') {
+      window.history.pushState(null, '', '#/home');
+    }
+  }, []);
+
   // Listen to browser Back/Forward hash navigation (also triggered by swipe-back edge gestures)
   useEffect(() => {
     const onHashChange = () => {
+      if (isDownloadPageRoute()) {
+        setDownloadPageOpen(true);
+        return;
+      }
+      setDownloadPageOpen(false);
       const parsed = parseHashRoute();
       const currentRoute = toHashRoute(parsed.nav, parsed.replay);
       const stack = navHistoryRef.current;
@@ -301,6 +331,10 @@ export default function App() {
   // Keep latest back-button handler in a ref so the native listener is registered once
   const backButtonHandlerRef = useRef<() => void>(() => {});
   backButtonHandlerRef.current = () => {
+    if (downloadPageOpen) {
+      handleCloseDownloadPage();
+      return;
+    }
     if (confirmState) {
       setConfirmState(null);
       return;
@@ -629,6 +663,10 @@ export default function App() {
 
   const activePlaylistTracks: Track[] =
     activeNav.type === 'playlist' ? library.getTracksForPlaylist(activeNav.playlistId) : [];
+
+  if (downloadPageOpen) {
+    return <DownloadPage onBackToApp={handleCloseDownloadPage} />;
+  }
 
   return (
     <div
@@ -1090,6 +1128,7 @@ export default function App() {
         updateStatusMessage={updateStatusMessage}
         updateStatusTone={updateStatusTone}
         onCheckForUpdates={handleCheckForUpdates}
+        onOpenDownloadPage={handleOpenDownloadPage}
       />
 
       {/* In-App APK Update Modal */}
