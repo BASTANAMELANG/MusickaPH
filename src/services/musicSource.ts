@@ -1839,7 +1839,7 @@ class CompositeMusicSource {
    * on the Express backend to bypass browser CORS restrictions and return a verified full-length
    * audio stream (or same-origin /api/stream-proxy URL).
    */
-  private async resolveViaBackendApi(track: Track): Promise<StreamCandidate[]> {
+  private async resolveViaBackendApi(track: Track, timeoutMs = 12000): Promise<StreamCandidate[]> {
     const cleanTitle = cleanTrackQueryPart(track.title) || track.title;
     const cleanArtist = cleanTrackQueryPart(track.artist) || track.artist;
     if (!cleanTitle) return [];
@@ -1861,7 +1861,7 @@ class CompositeMusicSource {
 
     try {
       const resolveEndpoint = resolveApiUrl(`/api/resolve-stream?${params.toString()}`);
-      const res = await fetchWithTimeout(resolveEndpoint, 12000);
+      const res = await fetchWithTimeout(resolveEndpoint, timeoutMs);
       if (!res.ok) {
         let detail = '';
         try {
@@ -1971,7 +1971,7 @@ class CompositeMusicSource {
     } catch (err) {
       const reason =
         err instanceof DOMException && err.name === 'AbortError'
-          ? 'Stream resolver timed out (12s)'
+          ? `Stream resolver timed out (${Math.round(timeoutMs / 1000)}s)`
           : `Stream resolver unreachable: ${err instanceof Error ? err.message : String(err)}`;
       this.lastResolveFailureReason = reason;
       console.warn(`[musicSource] ${reason} for "${cleanTitle} - ${cleanArtist}"`);
@@ -2001,12 +2001,13 @@ class CompositeMusicSource {
 
   private async resolveAndCacheBackendCandidates(
     track: Track,
-    cacheKey: string
+    cacheKey: string,
+    timeoutMs = 12000
   ): Promise<StreamCandidate[]> {
     const existingInFlight = this.inFlightStreamResolves.get(cacheKey);
     if (existingInFlight) return existingInFlight;
 
-    const task = this.resolveViaBackendApi(track)
+    const task = this.resolveViaBackendApi(track, timeoutMs)
       .then((candidates) => {
         if (candidates.length > 0) {
           this.setCachedResolvedCandidates(cacheKey, candidates);
@@ -2068,7 +2069,8 @@ class CompositeMusicSource {
     const prefs = readPlayerPreferences();
     const cacheKey = `${track.track_id}::${prefs.audioQuality}`;
     this.clearCachedResolvedCandidates(cacheKey);
-    const backendRetry = await this.resolveAndCacheBackendCandidates(track, cacheKey);
+    // Fast timeout on fallback retry so playback recovers quickly instead of stalling
+    const backendRetry = await this.resolveAndCacheBackendCandidates(track, cacheKey, 4500);
     const stage3 = backendRetry.length > 0 ? [] : await this.stage3PreviewFallback(track);
     return this.dedupeCandidates([backendRetry, stage3]);
   }
