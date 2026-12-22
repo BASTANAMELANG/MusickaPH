@@ -26,7 +26,7 @@ export function InviteGateModal({ onVerified }: InviteGateModalProps) {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const cleaned = code.trim().toUpperCase();
+    const cleaned = code.trim();
     if (!cleaned) {
       setError('Enter your beta invite code.');
       return;
@@ -95,13 +95,14 @@ export function InviteGateModal({ onVerified }: InviteGateModalProps) {
               id="beta-invite-code"
               type="text"
               autoComplete="off"
-              autoCapitalize="characters"
+              autoCapitalize="none"
+              spellCheck={false}
               value={code}
               onChange={(e) => {
-                setCode(e.target.value.toUpperCase());
+                setCode(e.target.value);
                 if (error) setError(null);
               }}
-              placeholder="MUSICKA-BETA"
+              placeholder="Enter invite code"
               className="w-full px-4 py-3 rounded-2xl bg-[#1A1A1A] border border-white/[0.1] text-sm font-mono tracking-wider text-white placeholder:text-zinc-500 focus:outline-none focus:border-amber-300/60"
             />
           </div>

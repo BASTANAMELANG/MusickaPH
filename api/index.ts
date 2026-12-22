@@ -1765,22 +1765,18 @@ const inviteUsesMap = new Map<string, number>();
 
 function getConfiguredInviteCodes(): Map<string, number> {
   const codes = new Map<string, number>();
-  const raw = (process.env.BETA_INVITE_CODES || '').trim();
+  const raw = (process.env.INVITE_CODES || '').trim();
+  if (!raw) return codes;
+
   const maxUses = Number.parseInt(process.env.BETA_INVITE_MAX_USES || '', 10);
   const defaultLimit = Number.isFinite(maxUses) && maxUses > 0 ? maxUses : INVITE_MAX_USES_DEFAULT;
 
-  if (raw) {
-    for (const entry of raw.split(',')) {
-      const [rawCode, rawLimit] = entry.split(':').map((s) => s.trim());
-      if (!rawCode) continue;
-      const parsedLimit = Number.parseInt(rawLimit || '', 10);
-      codes.set(rawCode.toUpperCase(), Number.isFinite(parsedLimit) && parsedLimit > 0 ? parsedLimit : defaultLimit);
-    }
-    return codes;
+  for (const entry of raw.split(',')) {
+    const [rawCode, rawLimit] = entry.split(':').map((s) => s.trim());
+    if (!rawCode) continue;
+    const parsedLimit = Number.parseInt(rawLimit || '', 10);
+    codes.set(rawCode, Number.isFinite(parsedLimit) && parsedLimit > 0 ? parsedLimit : defaultLimit);
   }
-
-  // Default beta invite code when env var is not configured
-  codes.set('MUSICKA-BETA', defaultLimit);
   return codes;
 }
 
@@ -1816,7 +1812,7 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
       return;
     }
     const body = await readJsonBody(req);
-    const code = typeof body.code === 'string' ? body.code.trim().toUpperCase() : '';
+    const code = typeof body.code === 'string' ? body.code.trim() : '';
     if (!code) {
       sendJson(res, 400, { valid: false, error: 'Invite code is required.' });
       return;
