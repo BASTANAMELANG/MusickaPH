@@ -40,6 +40,8 @@ import {
   type AuthSession,
   clearAuthSession,
   getStoredAuthSession,
+  handleGoogleOAuthCallback,
+  hasOAuthCallbackParams,
 } from './services/auth';
 import {
   getListeningStats,
@@ -59,8 +61,9 @@ import type {
   SearchSourceFilter,
   Track,
 } from './types/music';
-// Capacitor native back-button & platform checks
+// Capacitor native back-button, browser & platform checks
 import { App as CapApp } from '@capacitor/app';
+import { Browser } from '@capacitor/browser';
 import { Capacitor } from '@capacitor/core';
 
 interface ToastState {
@@ -128,6 +131,8 @@ export default function App() {
   const [downloadPageOpen, setDownloadPageOpen] = useState<boolean>(() => isDownloadPageRoute());
   const [authSession, setAuthSession] = useState<AuthSession | null>(() => getStoredAuthSession());
   const [authModalOpen, setAuthModalOpen] = useState<boolean>(() => !getStoredAuthSession());
+  const [authCallbackError, setAuthCallbackError] = useState<string | null>(null);
+  const [authCallbackStatus, setAuthCallbackStatus] = useState<string | null>(null);
   const [isAppActive, setIsAppActive] = useState<boolean>(true);
   const [activeNav, setActiveNav] = useState<NavSection>(initialRoute.current.nav);
   const [selectedGenre, setSelectedGenre] = useState<string>('All');
@@ -194,6 +199,60 @@ export default function App() {
     } finally {
       setIsCheckingUpdate(false);
     }
+  }, []);
+
+  const oauthCallbackStartedRef = useRef(false);
+
+  // Handle Google OAuth redirect callbacks on web launch and native Capacitor deep links
+  useEffect(() => {
+    const processCallback = async (rawUrl?: string) => {
+      if (!hasOAuthCallbackParams(rawUrl)) return;
+      setAuthCallbackError(null);
+      setAuthCallbackStatus('Verifying Google sign-in...');
+      setAuthModalOpen(true);
+
+      const result = await handleGoogleOAuthCallback(rawUrl);
+      if (!result) return;
+
+      if (Capacitor.isNativePlatform() && rawUrl) {
+        void Browser.close().catch(() => {});
+      }
+
+      if (result.ok && result.session) {
+        setAuthSession(result.session);
+        setAuthCallbackError(null);
+        setAuthCallbackStatus(null);
+        setAuthModalOpen(false);
+        setToast({
+          message:
+            result.message ||
+            `Signed in as ${result.session.displayName || result.session.email || 'Google user'}.`,
+        });
+      } else {
+        setAuthCallbackStatus(null);
+        setAuthCallbackError(result.error || 'Google sign-in could not be completed.');
+        setAuthModalOpen(true);
+      }
+    };
+
+    if (!oauthCallbackStartedRef.current) {
+      oauthCallbackStartedRef.current = true;
+      void processCallback();
+    }
+
+    if (!Capacitor.isNativePlatform()) {
+      return;
+    }
+
+    const listenerPromise = CapApp.addListener('appUrlOpen', ({ url }) => {
+      if (url && hasOAuthCallbackParams(url)) {
+        void processCallback(url);
+      }
+    });
+
+    return () => {
+      void listenerPromise.then((handle) => handle.remove());
+    };
   }, []);
 
   // Non-blocking launch check for APK updates via remote version.json manifest (native Capacitor only)
@@ -1172,8 +1231,16 @@ export default function App() {
       <SocialAuthModal
         open={authModalOpen}
         dismissible={Boolean(authSession)}
-        onClose={() => setAuthModalOpen(false)}
+        initialError={authCallbackError}
+        initialStatus={authCallbackStatus}
+        onClose={() => {
+          setAuthCallbackError(null);
+          setAuthCallbackStatus(null);
+          setAuthModalOpen(false);
+        }}
         onAuthenticated={(session) => {
+          setAuthCallbackError(null);
+          setAuthCallbackStatus(null);
           setAuthSession(session);
           setAuthModalOpen(false);
         }}

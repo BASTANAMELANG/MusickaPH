@@ -14,6 +14,8 @@ type ActiveAuthAction = 'google' | 'facebook' | 'email' | null;
 interface SocialAuthModalProps {
   open: boolean;
   dismissible?: boolean;
+  initialError?: string | null;
+  initialStatus?: string | null;
   onClose?: () => void;
   onAuthenticated: (session: AuthSession) => void;
 }
@@ -56,6 +58,8 @@ function FacebookIcon() {
 export function SocialAuthModal({
   open,
   dismissible = false,
+  initialError = null,
+  initialStatus = null,
   onClose,
   onAuthenticated,
 }: SocialAuthModalProps) {
@@ -63,8 +67,22 @@ export function SocialAuthModal({
   const [showEmailForm, setShowEmailForm] = useState(false);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [statusMessage, setStatusMessage] = useState<string | null>(null);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [statusMessage, setStatusMessage] = useState<string | null>(initialStatus);
+  const [errorMessage, setErrorMessage] = useState<string | null>(initialError);
+
+  useEffect(() => {
+    if (initialError) {
+      setErrorMessage(initialError);
+      setStatusMessage(null);
+    }
+  }, [initialError]);
+
+  useEffect(() => {
+    if (initialStatus) {
+      setStatusMessage(initialStatus);
+      setErrorMessage(null);
+    }
+  }, [initialStatus]);
 
   useEffect(() => {
     if (!open || !dismissible || !onClose) return;
@@ -83,6 +101,11 @@ export function SocialAuthModal({
   const isBusy = activeAction !== null;
 
   const applyAuthResult = (result: AuthActionResult, fallbackSuccess: string) => {
+    if (result.ok && result.redirecting) {
+      setErrorMessage(null);
+      setStatusMessage(result.message || 'Redirecting to Google...');
+      return;
+    }
     if (result.ok && result.session) {
       setErrorMessage(null);
       setStatusMessage(result.message || fallbackSuccess);
