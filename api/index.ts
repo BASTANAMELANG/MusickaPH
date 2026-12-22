@@ -802,6 +802,8 @@ interface VideoSearchItem {
 
 interface VideoFormat {
   url?: string;
+  signatureCipher?: string;
+  cipher?: string;
   mimeType?: string;
   type?: string;
   bitrate?: number;
@@ -1064,7 +1066,8 @@ async function searchYouTubeInnertube(title: string, artist: string, duration: n
 
       const payload = playerResult.payload as {
         videoDetails?: { title?: string; author?: string; lengthSeconds?: string };
-        streamingData?: { adaptiveFormats?: VideoFormat[] };
+        playabilityStatus?: { status?: string; reason?: string };
+        streamingData?: { adaptiveFormats?: VideoFormat[]; formats?: VideoFormat[] };
       } | null;
       const actualTitle = payload?.videoDetails?.title || item.title || '';
       const actualArtist = payload?.videoDetails?.author || item.author || '';
@@ -1075,14 +1078,34 @@ async function searchYouTubeInnertube(title: string, artist: string, duration: n
         continue;
       }
 
-      const formats = (payload?.streamingData?.adaptiveFormats || [])
+      const audioFormats = (payload?.streamingData?.adaptiveFormats || [])
         .filter((format) =>
           format.url &&
           String(format.mimeType || format.type || '').toLowerCase().startsWith('audio/') &&
           isProxyableUrl(format.url)
         )
         .slice(0, 2);
-      if (formats.length === 0) continue;
+      const formats = audioFormats.length
+        ? audioFormats
+        : (payload?.streamingData?.formats || [])
+          .filter((format) =>
+            format.url &&
+            /^(audio|video)\//i.test(String(format.mimeType || format.type || '')) &&
+            isProxyableUrl(format.url)
+          )
+          .slice(0, 2);
+      if (formats.length === 0) {
+        const adaptiveCount = payload?.streamingData?.adaptiveFormats?.length || 0;
+        const progressiveCount = payload?.streamingData?.formats?.length || 0;
+        const cipheredCount = [
+          ...(payload?.streamingData?.adaptiveFormats || []),
+          ...(payload?.streamingData?.formats || []),
+        ].filter((format) => Boolean(format.signatureCipher || format.cipher)).length;
+        const status = payload?.playabilityStatus?.status || 'unknown';
+        const reason = payload?.playabilityStatus?.reason?.slice(0, 80);
+        failure = `no_stream_url:${status}; adaptive=${adaptiveCount}; progressive=${progressiveCount}; ciphered=${cipheredCount}${reason ? `; ${reason}` : ''}`;
+        continue;
+      }
       return {
         candidates: formats.map((format) => candidate(
           format.url!,

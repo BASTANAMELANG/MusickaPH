@@ -252,9 +252,9 @@ test('resolves full-length YouTube audio through Innertube when public mirrors a
       }
       const streamingData = client.clientName === 'VISIONOS' && client.clientVersion === '1.02'
         ? {
-          adaptiveFormats: [{
+          formats: [{
             url: 'https://rr1.googlevideo.com/videoplayback?itag=140',
-            mimeType: 'audio/mp4; codecs="mp4a.40.2"',
+            mimeType: 'video/mp4',
           }],
         }
         : { adaptiveFormats: [] };
@@ -269,10 +269,11 @@ test('resolves full-length YouTube audio through Innertube when public mirrors a
   }, title, artist, duration);
   try {
     const diagnostics = result.body.diagnostics as Record<string, string>;
-    const candidates = result.body.candidates as Array<{ source: string; url: string }>;
+    const candidates = result.body.candidates as Array<{ source: string; url: string; mimeType: string }>;
     assert.equal(result.body.resolved, true, JSON.stringify(diagnostics));
     assert.equal(diagnostics.youtube, 'matched:1');
     assert.equal(candidates[0].source, 'youtube');
+    assert.equal(candidates[0].mimeType, 'video/mp4');
     assert.match(candidates[0].url, /^\/api\/audio-proxy\?url=/);
     assert.deepEqual(searchQueries, [`${title} ${artist}`, `${artist} ${title}`]);
     assert.deepEqual(playerClients, ['WEB/2.test', 'VISIONOS/0.1', 'VISIONOS/1.02']);
