@@ -12,9 +12,9 @@ import { DownloadPage } from './components/DownloadPage';
 import { EqualizerModal } from './components/EqualizerModal';
 import { HomeView } from './components/HomeView';
 import { ImportPlaylistModal } from './components/ImportPlaylistModal';
-import { InviteGateModal, isInviteVerified } from './components/InviteGateModal';
 import { LibraryView } from './components/LibraryView';
 import { MobileNav } from './components/MobileNav';
+import { SocialAuthModal } from './components/SocialAuthModal';
 import { NowPlayingView } from './components/NowPlayingView';
 import { PlayerBar } from './components/PlayerBar';
 import { PlaylistView } from './components/PlaylistView';
@@ -36,6 +36,11 @@ import {
   getWebFallbackVersion,
   type InstalledAppVersion,
 } from './services/appUpdate';
+import {
+  type AuthSession,
+  clearAuthSession,
+  getStoredAuthSession,
+} from './services/auth';
 import {
   getListeningStats,
   recordListeningSeconds,
@@ -121,7 +126,8 @@ function toHashRoute(nav: NavSection, replay: boolean): string {
 export default function App() {
   const initialRoute = useRef(parseHashRoute());
   const [downloadPageOpen, setDownloadPageOpen] = useState<boolean>(() => isDownloadPageRoute());
-  const [inviteVerified, setInviteVerified] = useState<boolean>(() => isInviteVerified());
+  const [authSession, setAuthSession] = useState<AuthSession | null>(() => getStoredAuthSession());
+  const [authModalOpen, setAuthModalOpen] = useState<boolean>(() => !getStoredAuthSession());
   const [isAppActive, setIsAppActive] = useState<boolean>(true);
   const [activeNav, setActiveNav] = useState<NavSection>(initialRoute.current.nav);
   const [selectedGenre, setSelectedGenre] = useState<string>('All');
@@ -685,10 +691,6 @@ export default function App() {
     return <DownloadPage onBackToApp={handleCloseDownloadPage} />;
   }
 
-  if (!inviteVerified) {
-    return <InviteGateModal onVerified={() => setInviteVerified(true)} />;
-  }
-
   return (
     <div
       className="h-screen w-full flex flex-col bg-[#000000] text-[#FFFFFF] overflow-hidden"
@@ -1150,6 +1152,31 @@ export default function App() {
         updateStatusTone={updateStatusTone}
         onCheckForUpdates={handleCheckForUpdates}
         onOpenDownloadPage={handleOpenDownloadPage}
+        authSession={authSession}
+        onOpenAuth={() => setAuthModalOpen(true)}
+        onSignOut={() => {
+          clearAuthSession();
+          setAuthSession(null);
+          setAuthModalOpen(true);
+        }}
+        currentTrack={player.currentTrack}
+        isPlaying={player.isPlaying}
+        currentTime={player.currentTime}
+        duration={player.duration}
+        onTogglePlay={player.togglePlay}
+        onPrev={player.prevTrack}
+        onNext={player.nextTrack}
+      />
+
+      {/* Social Login / Sign-In Modal (replaces beta invite gate) */}
+      <SocialAuthModal
+        open={authModalOpen}
+        dismissible={Boolean(authSession)}
+        onClose={() => setAuthModalOpen(false)}
+        onAuthenticated={(session) => {
+          setAuthSession(session);
+          setAuthModalOpen(false);
+        }}
       />
 
       {/* In-App APK Update Modal */}

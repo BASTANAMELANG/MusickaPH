@@ -8,15 +8,18 @@ import {
   HardDrive,
   Instagram,
   Keyboard,
+  LogOut,
   RefreshCw,
   Sliders,
   SlidersHorizontal,
   Upload,
+  UserCircle2,
   WifiOff,
   X,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { InstalledAppVersion } from '../services/appUpdate';
+import type { AuthSession } from '../services/auth';
 import { SUPABASE_SCHEMA_SQL } from '../services/database';
 import { getPresetLabel } from '../services/equalizer';
 import type {
@@ -25,10 +28,11 @@ import type {
   PlayerPreferences,
   StorageCapMb,
 } from '../services/playerPrefs';
-import type { SupabaseConfig } from '../types/music';
+import type { SupabaseConfig, Track } from '../types/music';
 import { AndroidApkDownloadButton, PWAInstallButton } from './PWAInstallButton';
+import { WidgetPreviewSection } from './WidgetPreviewSection';
 
-type SettingsTab = 'playback' | 'storage' | 'cloud';
+type SettingsTab = 'playback' | 'widgets' | 'storage' | 'cloud';
 
 interface SettingsModalProps {
   open: boolean;
@@ -53,12 +57,23 @@ interface SettingsModalProps {
   updateStatusTone: 'neutral' | 'success' | 'error' | null;
   onCheckForUpdates: () => Promise<void>;
   onOpenDownloadPage?: () => void;
+  authSession: AuthSession | null;
+  onOpenAuth?: () => void;
+  onSignOut?: () => void;
+  currentTrack: Track | null;
+  isPlaying: boolean;
+  currentTime: number;
+  duration: number;
+  onTogglePlay?: () => void;
+  onPrev?: () => void;
+  onNext?: () => void;
 }
 
 const TABS: Array<{ id: SettingsTab; label: string }> = [
   { id: 'playback', label: 'Playback' },
-  { id: 'storage', label: 'Storage & Backup' },
-  { id: 'cloud', label: 'Cloud Sync' },
+  { id: 'widgets', label: 'Widgets' },
+  { id: 'storage', label: 'Storage' },
+  { id: 'cloud', label: 'Cloud' },
 ];
 
 export function SettingsModal({
@@ -84,6 +99,16 @@ export function SettingsModal({
   updateStatusTone,
   onCheckForUpdates,
   onOpenDownloadPage,
+  authSession,
+  onOpenAuth,
+  onSignOut,
+  currentTrack,
+  isPlaying,
+  currentTime,
+  duration,
+  onTogglePlay,
+  onPrev,
+  onNext,
 }: SettingsModalProps) {
   const [activeTab, setActiveTab] = useState<SettingsTab>('playback');
   const [url, setUrl] = useState(supabaseConfig.url);
@@ -460,6 +485,18 @@ export function SettingsModal({
             </section>
           )}
 
+          {activeTab === 'widgets' && (
+            <WidgetPreviewSection
+              currentTrack={currentTrack}
+              isPlaying={isPlaying}
+              currentTime={currentTime}
+              duration={duration}
+              onTogglePlay={onTogglePlay}
+              onPrev={onPrev}
+              onNext={onNext}
+            />
+          )}
+
           {activeTab === 'storage' && (
             <section className="space-y-4">
               {/* Storage Cap */}
@@ -533,6 +570,50 @@ export function SettingsModal({
 
           {activeTab === 'cloud' && (
             <section className="space-y-4">
+              {/* Account / Social Sign-In */}
+              <div className="rounded-2xl bg-[#1A1A1A] border border-white/[0.07] p-4 flex items-center justify-between gap-3">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-10 h-10 rounded-full bg-[#FACC15]/15 border border-[#FACC15]/25 flex items-center justify-center text-[#FACC15] shrink-0">
+                    <UserCircle2 size={19} />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-sm font-semibold text-white truncate">
+                      {authSession && authSession.provider !== 'guest'
+                        ? authSession.displayName || authSession.email || 'Signed in'
+                        : 'Guest Listener'}
+                    </div>
+                    <div className="text-xs text-[#9CA3AF] truncate">
+                      {authSession && authSession.provider !== 'guest'
+                        ? `Connected via ${authSession.provider}`
+                        : 'Sign in with Google or Facebook'}
+                    </div>
+                  </div>
+                </div>
+                {authSession && authSession.provider !== 'guest' && onSignOut ? (
+                  <button
+                    type="button"
+                    onClick={onSignOut}
+                    className="px-3.5 py-1.5 rounded-full bg-white/[0.08] hover:bg-white/[0.14] text-xs font-semibold text-white flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+                  >
+                    <LogOut size={13} />
+                    <span>Sign out</span>
+                  </button>
+                ) : (
+                  onOpenAuth && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onClose();
+                        onOpenAuth();
+                      }}
+                      className="px-3.5 py-1.5 rounded-full bg-[#FACC15] hover:bg-amber-300 text-black text-xs font-semibold transition-colors whitespace-nowrap shrink-0"
+                    >
+                      Sign in
+                    </button>
+                  )
+                )}
+              </div>
+
               {/* Active Local Storage Summary */}
               <div className="rounded-2xl bg-[#1A1A1A] border border-white/[0.07] p-4 flex items-center gap-3">
                 <div className="w-10 h-10 rounded-full bg-white/[0.08] flex items-center justify-center text-white shrink-0">
