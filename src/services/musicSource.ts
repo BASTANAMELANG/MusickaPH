@@ -1768,7 +1768,7 @@ class CompositeMusicSource {
         candidates?: Array<{
           url?: string;
           directUrl?: string;
-          source?: 'jiosaavn' | 'soundcloud' | 'audius' | 'youtube' | 'piped' | 'invidious' | 'jamendo' | 'internetarchive';
+          source?: 'jiosaavn' | 'soundcloud' | 'audius' | 'youtube' | 'piped' | 'invidious' | 'jamendo' | 'internetarchive' | 'external';
           title?: string;
           artist?: string;
           mimeType?: string;
@@ -1794,7 +1794,8 @@ class CompositeMusicSource {
         if (item.source === 'piped') return 5;
         if (item.source === 'invidious') return 6;
         if (item.source === 'jamendo') return 7;
-        if (item.source === 'internetarchive') return 8;
+        if (item.source === 'external') return 8;
+        if (item.source === 'internetarchive') return 9;
         return 9;
       };
 

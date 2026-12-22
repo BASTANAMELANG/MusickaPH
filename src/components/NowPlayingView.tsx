@@ -54,6 +54,7 @@ function formatCandidateSourceLabel(candidate?: StreamCandidate | null, isDownlo
   if (candidate?.source === 'invidious') return 'YouTube · Invidious';
   if (candidate?.source === 'jamendo') return 'Jamendo';
   if (candidate?.source === 'internetarchive') return 'Internet Archive';
+  if (candidate?.source === 'external') return 'External resolver';
   return isDownloaded ? 'Offline' : 'Stream · AAC';
 }
 

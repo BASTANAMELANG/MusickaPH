@@ -14,6 +14,7 @@ export interface StreamCandidate {
     | 'invidious'
     | 'jamendo'
     | 'internetarchive'
+    | 'external'
     | 'itunes-preview'
     | 'offline';
   title?: string;

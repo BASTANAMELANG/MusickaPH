@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import handler from './index.ts';
 
 type FetchMock = (url: URL, init?: RequestInit) => Promise<Response>;
-type ResolveOptions = { jamendoClientId?: string };
+type ResolveOptions = { jamendoClientId?: string; streamResolverUrl?: string };
 
 async function resolveWith(
   fetchMock: FetchMock,
@@ -17,11 +17,14 @@ async function resolveWith(
   const originalPiped = process.env.PIPED_INSTANCES;
   const originalInvidious = process.env.INVIDIOUS_INSTANCES;
   const originalJamendo = process.env.JAMENDO_CLIENT_ID;
+  const originalStreamResolver = process.env.STREAM_RESOLVER_URL;
   globalThis.fetch = async (input, init) => fetchMock(new URL(String(input)), init);
   process.env.PIPED_INSTANCES = 'https://piped.test/base';
   process.env.INVIDIOUS_INSTANCES = 'https://invidious.test/base';
   if (options.jamendoClientId) process.env.JAMENDO_CLIENT_ID = options.jamendoClientId;
   else delete process.env.JAMENDO_CLIENT_ID;
+  if (options.streamResolverUrl) process.env.STREAM_RESOLVER_URL = options.streamResolverUrl;
+  else delete process.env.STREAM_RESOLVER_URL;
 
   const query = new URLSearchParams({ title, artist, duration: String(duration) });
   const req = {
@@ -49,6 +52,8 @@ async function resolveWith(
       else process.env.INVIDIOUS_INSTANCES = originalInvidious;
       if (originalJamendo === undefined) delete process.env.JAMENDO_CLIENT_ID;
       else process.env.JAMENDO_CLIENT_ID = originalJamendo;
+      if (originalStreamResolver === undefined) delete process.env.STREAM_RESOLVER_URL;
+      else process.env.STREAM_RESOLVER_URL = originalStreamResolver;
     },
   };
 }
@@ -283,7 +288,7 @@ test('resolves full-length YouTube audio through Innertube when public mirrors a
 });
 
 test('filters explicit compilation titles at normal durations', async () => {
-  for (const phrase of ['Mix', 'Album', 'Full Album', '1 Hour', '1-Hour', 'Mixtape', 'Megamix', 'Nonstop', 'DJ Set', 'Playlist']) {
+  for (const phrase of ['Mix', 'Album', 'Full Album', 'Compilation', '1 Hour', '1-Hour', 'Mixtape', 'Megamix', 'Nonstop', 'DJ Set', 'Playlist']) {
     const title = `Song ${phrase}`;
     const result = await resolveWith(async (url) => {
       if (url.hostname === 'piped.test' && url.pathname === '/base/search') {
@@ -404,6 +409,7 @@ test('reports candidate duration and delta for a SoundCloud duration mismatch', 
 });
 
 test('selects a later SoundCloud result and reports all rejected candidates', async () => {
+  const searchQueries = new Set<string>();
   const result = await resolveWith(async (url) => {
     if (url.hostname === 'soundcloud.com' && url.pathname === '/discover') {
       return new Response('<script src="https://a-v2.sndcdn.com/assets/app.js"></script>', {
@@ -414,8 +420,10 @@ test('selects a later SoundCloud result and reports all rejected candidates', as
       return new Response('client_id:"0123456789abcdef0123456789abcdef"');
     }
     if (url.hostname === 'api-v2.soundcloud.com' && url.pathname === '/search/tracks') {
-      assert.equal(url.searchParams.get('q'), 'Goo Goo Dolls Iris');
-      assert.equal(url.searchParams.get('limit'), '18');
+      const query = url.searchParams.get('q') || '';
+      searchQueries.add(query);
+      assert.equal(url.searchParams.get('limit'), '30');
+      if (query !== 'Goo Goo Dolls Iris') return jsonResponse({ collection: [] });
       return jsonResponse({
         collection: [
           { title: 'Iris (Radio Version) [1 Hour]', duration: 3_730_000, streamable: true, user: { username: 'Goo Goo Dolls' } },
@@ -445,7 +453,8 @@ test('selects a later SoundCloud result and reports all rejected candidates', as
     assert.ok(candidates.some((candidate) =>
       candidate.source === 'soundcloud' && candidate.directUrl === 'https://cf-media.sndcdn.com/iris.mp3'
     ));
-    assert.match(diagnostics.soundcloud, /checked 6: 1 compilation, 1 artist_mismatch, 3 no_stream_url/);
+    assert.deepEqual([...searchQueries], ['Goo Goo Dolls Iris', 'Iris Goo Goo Dolls', 'Iris']);
+    assert.match(diagnostics.soundcloud, /checked 4: 1 compilation, 1 artist_mismatch, 1 no_stream_url/);
   } finally {
     result.restore();
   }
@@ -523,7 +532,7 @@ test('falls back to another Invidious instance when the configured one fails', a
   }
 });
 
-test('searches JioSaavn with the artist followed by the title', async () => {
+test('searches JioSaavn with multiple title and artist query variants', async () => {
   const queries: string[] = [];
   const result = await resolveWith(async (url) => {
     if (url.hostname === 'jiosavan-api-with-playlist.vercel.app' || url.hostname === 'saavn.sumit.co') {
@@ -542,7 +551,14 @@ test('searches JioSaavn with the artist followed by the title', async () => {
   try {
     const diagnostics = result.body.diagnostics as Record<string, string>;
     const candidates = result.body.candidates as Array<{ source: string }>;
-    assert.deepEqual(queries, ['Artist Song', 'Artist Song']);
+    assert.deepEqual(queries, [
+      'Artist Song',
+      'Song Artist',
+      'Song',
+      'Artist Song',
+      'Song Artist',
+      'Song',
+    ]);
     assert.equal(result.body.resolved, true, JSON.stringify(diagnostics));
     assert.equal(candidates[0].source, 'jiosaavn');
     assert.match(diagnostics.jiosaavn, /^matched:/);
@@ -572,7 +588,54 @@ test('selects a later JioSaavn result and reports all rejected candidates', asyn
     assert.equal(result.body.resolved, true);
     assert.equal(candidates[0].source, 'jiosaavn');
     assert.equal(candidates[0].directUrl, 'https://aac.saavncdn.com/707/iris.mp4');
-    assert.match(diagnostics.jiosaavn, /checked 6: 2 compilation, 2 artist_mismatch/);
+    assert.match(diagnostics.jiosaavn, /checked 3: 1 compilation, 1 artist_mismatch/);
+  } finally {
+    result.restore();
+  }
+});
+
+test('searches SoundCloud query variants and finds a later matching result', async () => {
+  const queries = new Set<string>();
+  const result = await resolveWith(async (url) => {
+    if (url.hostname === 'soundcloud.com' && url.pathname === '/discover') {
+      return new Response('<script src="https://a-v2.sndcdn.com/assets/app.js"></script>', {
+        headers: { 'content-type': 'text/html' },
+      });
+    }
+    if (url.hostname === 'a-v2.sndcdn.com') {
+      return new Response('client_id:"0123456789abcdef0123456789abcdef"');
+    }
+    if (url.hostname === 'api-v2.soundcloud.com' && url.pathname === '/search/tracks') {
+      const query = url.searchParams.get('q') || '';
+      queries.add(query);
+      if (query !== 'Artist Song') return jsonResponse({ collection: [] });
+      return jsonResponse({
+        collection: [
+          { title: 'Song 1 Hour Playlist', duration: 3_730_000, streamable: true, user: { username: 'Artist' } },
+          {
+            title: 'Song',
+            duration: 210_000,
+            streamable: true,
+            user: { username: 'Artist' },
+            media: { transcodings: [{ url: 'https://api-v2.soundcloud.com/media/song/stream', format: { protocol: 'progressive' } }] },
+          },
+        ],
+      });
+    }
+    if (url.hostname === 'api-v2.soundcloud.com' && url.pathname === '/media/song/stream') {
+      return jsonResponse({ url: 'https://cf-media.sndcdn.com/song.mp3' });
+    }
+    return emptyProviderResponse(url);
+  });
+  try {
+    const diagnostics = result.body.diagnostics as Record<string, string>;
+    const candidates = result.body.candidates as Array<{ source: string; directUrl?: string }>;
+    assert.equal(result.body.resolved, true);
+    assert.deepEqual([...queries], ['Artist Song', 'Song Artist', 'Song']);
+    assert.ok(candidates.some((candidate) =>
+      candidate.source === 'soundcloud' && candidate.directUrl === 'https://cf-media.sndcdn.com/song.mp3'
+    ));
+    assert.match(diagnostics.soundcloud, /1 compilation/);
   } finally {
     result.restore();
   }
@@ -589,6 +652,7 @@ test('returns verified Jamendo and Internet Archive tracks as secondary candidat
           audio: 'https://prod-1.storage.jamendo.com/download/song.mp3',
         }],
       });
+
     }
     if (url.hostname === 'archive.org' && url.pathname === '/advancedsearch.php') {
       return jsonResponse({ response: { docs: [{ identifier: 'song-archive', title: 'Song', creator: 'Artist' }] } });
@@ -606,6 +670,46 @@ test('returns verified Jamendo and Internet Archive tracks as secondary candidat
     assert.equal(result.body.resolved, true);
     assert.ok(candidates.some((candidate) => candidate.source === 'jamendo'));
     assert.ok(candidates.some((candidate) => candidate.source === 'internetarchive'));
+  } finally {
+    result.restore();
+  }
+});
+
+test('uses the configured external resolver only for verified full-track metadata', async () => {
+  const result = await resolveWith(async (url) => {
+    if (url.hostname === 'resolver.example') {
+      assert.equal(url.pathname, '/api/resolve');
+      assert.equal(url.searchParams.get('title'), 'Song');
+      assert.equal(url.searchParams.get('artist'), 'Artist');
+      assert.equal(url.searchParams.get('duration'), '210');
+      return jsonResponse({
+        candidates: [
+          {
+            title: 'Song Playlist',
+            artist: 'Artist',
+            duration: 210,
+            url: 'https://resolver.example/stream/compilation',
+          },
+          {
+            title: 'Song',
+            artist: 'Artist',
+            duration: 210,
+            url: 'https://resolver.example/stream/song',
+            mimeType: 'audio/mpeg',
+          },
+        ],
+      });
+    }
+    return emptyProviderResponse(url);
+  }, 'Song', 'Artist', 210, { streamResolverUrl: 'https://resolver.example/api/resolve' });
+  try {
+    const diagnostics = result.body.diagnostics as Record<string, string>;
+    const candidates = result.body.candidates as Array<{ source: string; directUrl?: string }>;
+    assert.equal(result.body.resolved, true);
+    assert.equal(diagnostics.external, 'matched:1');
+    assert.ok(candidates.some((candidate) =>
+      candidate.source === 'external' && candidate.directUrl === 'https://resolver.example/stream/song'
+    ));
   } finally {
     result.restore();
   }
