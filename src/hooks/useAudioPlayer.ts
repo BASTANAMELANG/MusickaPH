@@ -164,6 +164,9 @@ export function useAudioPlayer(options: UseAudioPlayerOptions = {}) {
   const loadStartedAtRef = useRef<number>(0);
   const ttfbLoggedSessionRef = useRef<number>(-1);
   const preloadedArtworkUrlRef = useRef<string | null>(null);
+  const silentRecoveryAtRef = useRef(0);
+  const silentRecoveryCountRef = useRef(0);
+  const silentRecoveryTrackRef = useRef<string | null>(null);
 
   const clearBufferingIndicator = useCallback(() => {
     if (bufferingTimerRef.current) {
@@ -184,7 +187,7 @@ export function useAudioPlayer(options: UseAudioPlayerOptions = {}) {
   // Initialize single persistent HTMLAudioElement
   useEffect(() => {
     const audio = new Audio();
-    audio.preload = 'auto';
+    audio.preload = 'metadata';
     audio.volume = volume;
     audioRef.current = audio;
 
@@ -217,6 +220,24 @@ export function useAudioPlayer(options: UseAudioPlayerOptions = {}) {
     };
     const onStalled = () => {
       console.debug('[audio] stalled', audio.currentSrc || audio.src);
+      if (wantsPlaybackRef.current && !audio.paused && audio.src) {
+        const trackId = currentTrackRef.current?.track_id || null;
+        if (trackId !== silentRecoveryTrackRef.current) {
+          silentRecoveryTrackRef.current = trackId;
+          silentRecoveryCountRef.current = 0;
+        }
+        const now = Date.now();
+        if (silentRecoveryCountRef.current < 2 && now - silentRecoveryAtRef.current > 4000) {
+          silentRecoveryAtRef.current = now;
+          silentRecoveryCountRef.current += 1;
+          console.debug(`[audio] silent recovery re-kick #${silentRecoveryCountRef.current}`);
+          if (eqAttachedRef.current) {
+            eqEngineRef.current?.resume();
+          }
+          audio.pause();
+          void audio.play().catch(() => {});
+        }
+      }
     };
 
     audio.addEventListener('timeupdate', onTimeUpdate);
@@ -999,6 +1020,10 @@ export function useAudioPlayer(options: UseAudioPlayerOptions = {}) {
   useEffect(() => {
     if (!currentTrack || offlineModeRef.current) return;
     if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+    const conn = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
+    if (conn?.saveData || conn?.effectiveType === 'slow-2g' || conn?.effectiveType === '2g') {
+      return;
+    }
     const nextIdx = currentIndex + 1;
     const upcoming = nextIdx >= 0 && nextIdx < queue.length ? queue[nextIdx] : null;
     if (!upcoming || preloadedNextTrackIdRef.current === upcoming.track_id) return;
@@ -1019,7 +1044,7 @@ export function useAudioPlayer(options: UseAudioPlayerOptions = {}) {
         if (!preloadAudioRef.current) {
           const el = new Audio();
           el.muted = true;
-          el.preload = 'auto';
+          el.preload = 'metadata';
           preloadAudioRef.current = el;
         }
         const preloader = preloadAudioRef.current;
