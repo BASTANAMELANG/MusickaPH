@@ -496,6 +496,9 @@ export function SettingsModal({
                 <p className="text-xs text-[#9CA3AF]">
                   Export references for your liked songs and playlists, or restore from a previous backup.
                 </p>
+                <div className="rounded-xl bg-black/40 border border-white/[0.06] px-3 py-2 text-[11px] text-zinc-300 font-mono-num">
+                  Current local backup: {likedCount} liked songs · {playlistCount} playlists
+                </div>
                 <div className="flex flex-wrap items-center gap-2.5">
                   <button
                     type="button"
