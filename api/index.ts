@@ -1760,17 +1760,21 @@ async function handleAudioProxy(req: IncomingMessage, res: ServerResponse, targe
   stream.pipe(res);
 }
 
-const INVITE_MAX_USES_DEFAULT = 25;
+const INVITE_MAX_USES_DEFAULT = 150;
 const inviteUsesMap = new Map<string, number>();
+
+function getDefaultInviteMaxUses(): number {
+  const raw = process.env.INVITE_MAX_USES || process.env.BETA_INVITE_MAX_USES || '';
+  const parsed = Number.parseInt(raw, 10);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : INVITE_MAX_USES_DEFAULT;
+}
 
 function getConfiguredInviteCodes(): Map<string, number> {
   const codes = new Map<string, number>();
   const raw = (process.env.INVITE_CODES || '').trim();
   if (!raw) return codes;
 
-  const maxUses = Number.parseInt(process.env.BETA_INVITE_MAX_USES || '', 10);
-  const defaultLimit = Number.isFinite(maxUses) && maxUses > 0 ? maxUses : INVITE_MAX_USES_DEFAULT;
-
+  const defaultLimit = getDefaultInviteMaxUses();
   for (const entry of raw.split(',')) {
     const [rawCode, rawLimit] = entry.split(':').map((s) => s.trim());
     if (!rawCode) continue;
@@ -1778,6 +1782,44 @@ function getConfiguredInviteCodes(): Map<string, number> {
     codes.set(rawCode, Number.isFinite(parsedLimit) && parsedLimit > 0 ? parsedLimit : defaultLimit);
   }
   return codes;
+}
+
+async function consumeInviteUse(code: string, maxUses: number): Promise<{ allowed: boolean; remainingUses: number }> {
+  const kvUrl = (process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL || '').replace(/\/+$/, '');
+  const kvToken = (process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN || '').trim();
+
+  if (kvUrl && kvToken) {
+    try {
+      const key = encodeURIComponent(`invite_uses:${code}`);
+      const res = await fetch(`${kvUrl}/incr/${key}`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${kvToken}` },
+      });
+      if (res.ok) {
+        const json = (await res.json()) as { result?: number };
+        const count = typeof json.result === 'number' ? json.result : Number(json.result || 0);
+        if (Number.isFinite(count) && count > maxUses) {
+          // Best-effort rollback so counter stays at maxUses
+          void fetch(`${kvUrl}/decr/${key}`, {
+            method: 'POST',
+            headers: { Authorization: `Bearer ${kvToken}` },
+          }).catch(() => {});
+          return { allowed: false, remainingUses: 0 };
+        }
+        return { allowed: true, remainingUses: Math.max(0, maxUses - count) };
+      }
+    } catch {
+      // Fall through to in-memory counter if KV is unreachable
+    }
+  }
+
+  const used = inviteUsesMap.get(code) || 0;
+  if (used >= maxUses) {
+    return { allowed: false, remainingUses: 0 };
+  }
+  const nextUsed = used + 1;
+  inviteUsesMap.set(code, nextUsed);
+  return { allowed: true, remainingUses: Math.max(0, maxUses - nextUsed) };
 }
 
 async function readJsonBody(req: IncomingMessage): Promise<Record<string, unknown>> {
@@ -1823,18 +1865,16 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
       sendJson(res, 403, { valid: false, error: 'Invalid beta invite code.' });
       return;
     }
-    const used = inviteUsesMap.get(code) || 0;
-    if (used >= maxUses) {
+    const usage = await consumeInviteUse(code, maxUses);
+    if (!usage.allowed) {
       sendJson(res, 403, { valid: false, error: 'This invite code has reached its max uses.' });
       return;
     }
-    const nextUsed = used + 1;
-    inviteUsesMap.set(code, nextUsed);
     sendJson(res, 200, {
       valid: true,
       code,
       maxUses,
-      remainingUses: Math.max(0, maxUses - nextUsed),
+      remainingUses: usage.remainingUses,
     });
     return;
   }
