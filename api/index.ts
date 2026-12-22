@@ -1941,6 +1941,7 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
         : 0;
     const now = Date.now();
     const dayKey = new Date(now).toISOString().slice(0, 10);
+    const DAU_TTL_SECONDS = 90 * 24 * 60 * 60;
 
     // Privacy-safe Redis persistence (no PII, no raw IPs, no secret logging).
     // Supports REDIS_URL (e.g. Vercel Redis integration) with Upstash/Vercel KV REST fallback.
@@ -1956,6 +1957,7 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
         if (redis) {
           await redis.sAdd('metrics:all_anon', anonId);
           await redis.sAdd(`metrics:dau:${dayKey}`, effectiveId);
+          await redis.expire(`metrics:dau:${dayKey}`, DAU_TTL_SECONDS);
           if (userId) {
             await redis.sAdd('metrics:all_users', userId);
             await redis.hSet('metrics:anon_to_user', anonId, userId);
@@ -1974,6 +1976,7 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
         const writes = [
           fetch(`${kvUrl}/sadd/metrics:all_anon/${encodeURIComponent(anonId)}`, { method: 'POST', headers }),
           fetch(`${kvUrl}/sadd/metrics:dau:${dayKey}/${encodeURIComponent(effectiveId)}`, { method: 'POST', headers }),
+          fetch(`${kvUrl}/expire/metrics:dau:${dayKey}/${DAU_TTL_SECONDS}`, { method: 'POST', headers }),
         ];
         if (userId) {
           writes.push(
