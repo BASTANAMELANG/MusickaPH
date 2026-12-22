@@ -13,8 +13,10 @@
     "test:resolver": "node --import tsx --test api/index.test.ts"
   },
   "dependencies": {
+    "@capacitor/android": "^9.2.0",
     "@capacitor/app": "^9.0.2",
     "@capacitor/browser": "^9.0.2",
+    "@capacitor/cli": "^9.2.0",
     "@capacitor/core": "^9.2.0",
     "@google/genai": "^2.4.0",
     "@supabase/supabase-js": "^2.120.0",
@@ -34,7 +36,7 @@
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "autoprefixer": "^10.4.21",
-    "esbuild": "^0.25.0",
+    "esbuild": "^0.28.0",
     "tailwindcss": "^4.3.3",
     "tsx": "^4.21.0",
     "typescript": "^7.0.2",
