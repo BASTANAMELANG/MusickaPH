@@ -265,7 +265,7 @@ test('resolves full-length YouTube audio through Innertube when public mirrors a
     assert.equal(candidates[0].source, 'youtube');
     assert.match(candidates[0].url, /^\/api\/audio-proxy\?url=/);
     assert.deepEqual(searchQueries, [`${title} ${artist}`, `${artist} ${title}`]);
-    assert.deepEqual(playerClients, ['ANDROID_VR', 'IOS']);
+    assert.deepEqual(playerClients, ['WEB', 'ANDROID_VR', 'IOS']);
   } finally {
     result.restore();
   }

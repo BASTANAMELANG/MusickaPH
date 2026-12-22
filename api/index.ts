@@ -341,10 +341,26 @@ async function fetchWithTimeout(url: string, init: RequestInit = {}, timeoutMs =
   }
 }
 
-async function fetchJson(url: string, init: RequestInit = {}, timeoutMs = REQUEST_TIMEOUT_MS): Promise<JsonResult> {
+async function fetchJson(
+  url: string,
+  init: RequestInit = {},
+  timeoutMs = REQUEST_TIMEOUT_MS,
+  includeErrorDetail = false
+): Promise<JsonResult> {
   try {
     const response = await fetchWithTimeout(url, init, timeoutMs);
-    if (!response.ok) return { diagnostic: `http_${response.status}` };
+    if (!response.ok) {
+      if (!includeErrorDetail) return { diagnostic: `http_${response.status}` };
+      const body = await response.text();
+      let detail = '';
+      try {
+        const payload = JSON.parse(body) as { error?: { message?: string } };
+        detail = payload.error?.message || '';
+      } catch {
+        detail = '';
+      }
+      return { diagnostic: `http_${response.status}${detail ? `:${detail.slice(0, 120)}` : ''}` };
+    }
     if (!(response.headers.get('content-type') || '').toLowerCase().includes('json')) {
       return { diagnostic: 'invalid_content_type' };
     }
@@ -945,6 +961,10 @@ async function searchYouTubeInnertube(title: string, artist: string, duration: n
 
   const playerClients = [
     {
+      client: { clientName: 'WEB', clientVersion },
+      userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/126.0.0.0 Safari/537.36',
+    },
+    {
       client: { clientName: 'ANDROID_VR', clientVersion: '1.60.19', androidSdkVersion: 32 },
       userAgent: 'com.google.android.apps.youtube.vr.oculus/1.60.19 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip',
     },
@@ -982,7 +1002,8 @@ async function searchYouTubeInnertube(title: string, artist: string, duration: n
             racyCheckOk: true,
           }),
         },
-        3000
+        3000,
+        true
       );
       if (playerResult.diagnostic) {
         failure = `player_${playerResult.diagnostic}`;
