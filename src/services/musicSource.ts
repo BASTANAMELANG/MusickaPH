@@ -1764,6 +1764,7 @@ class CompositeMusicSource {
         streamUrl?: string | null;
         reason?: string;
         error?: string;
+        diagnostics?: Record<string, string>;
         candidates?: Array<{
           url?: string;
           directUrl?: string;
@@ -1836,9 +1837,13 @@ class CompositeMusicSource {
       if (mapped.length > 0) {
         this.lastResolveFailureReason = null;
       } else {
-        const reason =
+        const baseReason =
           (json.reason || json.error || '').trim() ||
           'No verified full-length match returned by /api/resolve-stream';
+        const youtubeDiagnostic = json.diagnostics?.youtube;
+        const reason = youtubeDiagnostic
+          ? `${baseReason} (YouTube: ${youtubeDiagnostic})`
+          : baseReason;
         this.lastResolveFailureReason = reason;
         console.warn(`[musicSource] ${reason} for "${cleanTitle} - ${cleanArtist}"`);
       }

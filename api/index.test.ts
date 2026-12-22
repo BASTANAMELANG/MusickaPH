@@ -3,7 +3,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { test } from 'node:test';
 import handler from './index.ts';
 
-type FetchMock = (url: URL) => Promise<Response>;
+type FetchMock = (url: URL, init?: RequestInit) => Promise<Response>;
 type ResolveOptions = { jamendoClientId?: string };
 
 async function resolveWith(
@@ -17,7 +17,7 @@ async function resolveWith(
   const originalPiped = process.env.PIPED_INSTANCES;
   const originalInvidious = process.env.INVIDIOUS_INSTANCES;
   const originalJamendo = process.env.JAMENDO_CLIENT_ID;
-  globalThis.fetch = async (input) => fetchMock(new URL(String(input)));
+  globalThis.fetch = async (input, init) => fetchMock(new URL(String(input)), init);
   process.env.PIPED_INSTANCES = 'https://piped.test/base';
   process.env.INVIDIOUS_INSTANCES = 'https://invidious.test/base';
   if (options.jamendoClientId) process.env.JAMENDO_CLIENT_ID = options.jamendoClientId;
@@ -207,8 +207,13 @@ test('resolves full-length YouTube audio through Innertube when public mirrors a
   const title = 'Sa Susunod na Habang Buhay';
   const artist = 'Ben&Ben';
   const duration = 277;
-  const result = await resolveWith(async (url) => {
+  const searchQueries: string[] = [];
+  const playerClients: string[] = [];
+  const result = await resolveWith(async (url, init) => {
     if (url.hostname === 'www.youtube.com' && url.pathname.endsWith('/search')) {
+      const body = JSON.parse(String(init?.body)) as { query: string };
+      searchQueries.push(body.query);
+      if (body.query === `${title} ${artist}`) return jsonResponse({ contents: [] });
       return jsonResponse({
         contents: {
           videoRenderer: {
@@ -221,14 +226,19 @@ test('resolves full-length YouTube audio through Innertube when public mirrors a
       });
     }
     if (url.hostname === 'www.youtube.com' && url.pathname.endsWith('/player')) {
-      return jsonResponse({
-        videoDetails: { title: 'Sa Susunod Na Habang Buhay', author: 'Ben & Ben', lengthSeconds: String(duration) },
-        streamingData: {
+      const body = JSON.parse(String(init?.body)) as { context: { client: { clientName: string } } };
+      playerClients.push(body.context.client.clientName);
+      const streamingData = body.context.client.clientName === 'IOS'
+        ? {
           adaptiveFormats: [{
             url: 'https://rr1.googlevideo.com/videoplayback?itag=140',
             mimeType: 'audio/mp4; codecs="mp4a.40.2"',
           }],
-        },
+        }
+        : { adaptiveFormats: [] };
+      return jsonResponse({
+        videoDetails: { title: 'Sa Susunod Na Habang Buhay', author: 'Ben & Ben', lengthSeconds: String(duration) },
+        streamingData,
       });
     }
     if (url.hostname.includes('piped')) return jsonResponse({}, 500);
@@ -242,6 +252,8 @@ test('resolves full-length YouTube audio through Innertube when public mirrors a
     assert.equal(diagnostics.youtube, 'matched:1');
     assert.equal(candidates[0].source, 'youtube');
     assert.match(candidates[0].url, /^\/api\/audio-proxy\?url=/);
+    assert.deepEqual(searchQueries, [`${title} ${artist}`, `${artist} ${title}`]);
+    assert.deepEqual(playerClients, ['ANDROID_VR', 'IOS']);
   } finally {
     result.restore();
   }
