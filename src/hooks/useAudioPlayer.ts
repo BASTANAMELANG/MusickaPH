@@ -191,7 +191,14 @@ export function useAudioPlayer(options: UseAudioPlayerOptions = {}) {
     audio.volume = volume;
     audioRef.current = audio;
 
-    const onTimeUpdate = () => setCurrentTime(audio.currentTime || 0);
+    const onTimeUpdate = () => {
+      const rawTime = Math.max(0, audio.currentTime || 0);
+      const maxDur =
+        Number.isFinite(audio.duration) && audio.duration > 0
+          ? audio.duration
+          : currentTrackRef.current?.duration || 0;
+      setCurrentTime(maxDur > 0 ? Math.min(rawTime, maxDur) : rawTime);
+    };
     const onDurationChange = () => {
       if (Number.isFinite(audio.duration) && audio.duration > 0) {
         setDuration(audio.duration);

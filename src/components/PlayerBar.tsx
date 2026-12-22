@@ -362,7 +362,7 @@ export function PlayerBar({
 
           <div className="w-full flex items-center gap-2.5">
             <span className="font-mono-num text-[10px] text-[#B5A89B] w-9 text-right">
-              {formatTime(currentTime)}
+              {formatTime(effectiveDuration > 0 ? Math.min(currentTime, effectiveDuration) : currentTime)}
             </span>
 
             <input

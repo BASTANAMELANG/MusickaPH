@@ -495,8 +495,10 @@ export function NowPlayingView({
   }, []);
 
   const effectiveDuration = duration || track.duration || 0;
+  const displayTime =
+    effectiveDuration > 0 ? Math.max(0, Math.min(currentTime, effectiveDuration)) : Math.max(0, currentTime);
   const progressPct =
-    effectiveDuration > 0 ? Math.min(100, (currentTime / effectiveDuration) * 100) : 0;
+    effectiveDuration > 0 ? Math.min(100, (displayTime / effectiveDuration) * 100) : 0;
 
   const activeSyncedLine =
     activeLineIndex >= 0
@@ -965,7 +967,7 @@ export function NowPlayingView({
                   }}
                 />
                 <div className="flex justify-between font-mono-num text-[11px] text-white/65">
-                  <span>{formatTime(currentTime)}</span>
+                  <span>{formatTime(displayTime)}</span>
                   <span>{formatTime(effectiveDuration)}</span>
                 </div>
               </div>
@@ -1275,7 +1277,7 @@ export function NowPlayingView({
                   }}
                 />
                 <div className="flex justify-between font-mono-num text-[11px] text-white/65">
-                  <span>{formatTime(currentTime)}</span>
+                  <span>{formatTime(displayTime)}</span>
                   <span>{formatTime(effectiveDuration)}</span>
                 </div>
               </div>
@@ -1356,7 +1358,7 @@ export function NowPlayingView({
                 />
 
                 <div className="flex justify-between font-mono-num text-[10px] text-white/65 -mt-1 px-1">
-                  <span>{formatTime(currentTime)}</span>
+                  <span>{formatTime(displayTime)}</span>
                   <span>{formatTime(effectiveDuration)}</span>
                 </div>
                 <AudioVisualizer
@@ -1829,7 +1831,7 @@ export function NowPlayingView({
             <div className="px-6 py-3.5 border-t border-white/[0.1] bg-black/35 flex items-center justify-between gap-3">
               <div className="flex items-center gap-2 min-w-0">
                 <span className="font-mono-num text-[11px] text-white/70 shrink-0">
-                  {formatTime(currentTime)} / {formatTime(effectiveDuration)}
+                  {formatTime(displayTime)} / {formatTime(effectiveDuration)}
                 </span>
                 {lyrics.synced.length > 0 && !isEditingLyrics && (
                   <div className="flex items-center gap-1 rounded-full bg-white/[0.08] border border-white/[0.12] px-1.5 py-0.5 text-[10px] text-white/85 shrink-0">
