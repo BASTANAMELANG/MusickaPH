@@ -506,129 +506,49 @@ export function SettingsModal({
 
           {activeTab === 'cloud' && (
             <section className="space-y-4">
-              {/* Active Storage Summary */}
-              <div className="rounded-2xl bg-[#1A1A1A] border border-white/[0.07] p-4 flex items-center justify-between gap-4">
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-full bg-white/[0.08] flex items-center justify-center text-white">
-                    {supabaseConfig.enabled ? <Cloud size={18} /> : <HardDrive size={18} />}
+              {/* Active Local Storage Summary */}
+              <div className="rounded-2xl bg-[#1A1A1A] border border-white/[0.07] p-4 flex items-center gap-3">
+                <div className="w-10 h-10 rounded-full bg-white/[0.08] flex items-center justify-center text-white shrink-0">
+                  <HardDrive size={18} />
+                </div>
+                <div>
+                  <div className="text-sm font-semibold text-white">
+                    Offline LocalStorage Active
                   </div>
-                  <div>
-                    <div className="text-sm font-semibold text-white">
-                      {supabaseConfig.enabled
-                        ? 'Supabase Cloud Sync Active'
-                        : 'Offline LocalStorage Active'}
-                    </div>
-                    <div className="text-xs text-[#9CA3AF] font-mono-num">
-                      {likedCount} liked songs · {playlistCount} playlists
-                    </div>
+                  <div className="text-xs text-[#9CA3AF] font-mono-num">
+                    {likedCount} liked songs · {playlistCount} playlists
+                  </div>
+                </div>
+              </div>
+
+              {/* Clean Follow @musikaph Instagram Section */}
+              <div className="rounded-2xl bg-gradient-to-br from-[#23190E] via-[#171412] to-[#121212] border border-amber-300/20 p-5 space-y-4">
+                <div className="flex items-start gap-3.5">
+                  <div className="w-11 h-11 rounded-2xl bg-amber-400/15 border border-amber-300/30 flex items-center justify-center text-amber-300 shrink-0">
+                    <Instagram size={20} />
+                  </div>
+                  <div className="min-w-0">
+                    <h3 className="font-display text-base font-bold text-white">
+                      Follow @musikaph
+                    </h3>
+                    <p className="text-xs text-[#9CA3AF] mt-1 leading-relaxed">
+                      Stay updated on new MusickaPH features, Android APK releases, and beta announcements on Instagram.
+                    </p>
                   </div>
                 </div>
 
-                {supabaseConfig.enabled && (
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={handleSync}
-                    className="px-3.5 py-1.5 rounded-full bg-white/[0.1] hover:bg-white/[0.16] text-xs font-medium text-white transition-colors whitespace-nowrap shrink-0"
-                  >
-                    Sync Now
-                  </button>
-                )}
-              </div>
-
-              <div className="flex items-center justify-between gap-3">
-                <h3 className="font-display text-sm font-semibold text-white flex items-center gap-2">
-                  <Database size={15} className="text-zinc-400" />
-                  <span>Supabase Sync (Optional)</span>
-                </h3>
-                <button
-                  type="button"
-                  onClick={() => setShowSql((prev) => !prev)}
-                  className="text-xs font-medium text-amber-300 hover:underline whitespace-nowrap shrink-0"
+                <a
+                  href="https://www.instagram.com/musickaph/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label="Follow @musikaph on Instagram"
+                  className="w-full px-5 py-3 rounded-full bg-amber-400 hover:bg-amber-300 text-black text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors"
                 >
-                  {showSql ? 'Hide SQL Schema' : 'View SQL Schema'}
-                </button>
+                  <Instagram size={15} />
+                  <span>Follow @musikaph on Instagram</span>
+                  <ExternalLink size={13} className="opacity-75" />
+                </a>
               </div>
-
-              {showSql && (
-                <div className="rounded-xl bg-[#0D0D0D] border border-white/[0.08] p-3 space-y-2">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[11px] font-medium text-zinc-400">
-                      Tables: liked_songs, playlists, playlist_tracks
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => void handleCopySql()}
-                      className="px-2.5 py-1 rounded-md bg-white/[0.07] hover:bg-white/[0.12] text-[11px] text-zinc-200 flex items-center gap-1"
-                    >
-                      {copiedSql ? <Check size={12} /> : <Copy size={12} />}
-                      <span>{copiedSql ? 'Copied' : 'Copy SQL'}</span>
-                    </button>
-                  </div>
-                  <pre className="text-[11px] font-mono text-zinc-300 overflow-x-auto leading-relaxed">
-                    {SUPABASE_SCHEMA_SQL}
-                  </pre>
-                </div>
-              )}
-
-              <form onSubmit={handleConnect} className="space-y-3">
-                <div>
-                  <label className="block text-xs font-medium text-zinc-300 mb-1.5">
-                    Supabase Project URL
-                  </label>
-                  <input
-                    type="url"
-                    value={url}
-                    onChange={(e) => setUrl(e.target.value)}
-                    placeholder="https://your-project.supabase.co"
-                    className="w-full px-4 py-2.5 rounded-full bg-[#1A1A1A] border border-white/[0.08] text-sm text-white placeholder:text-zinc-500 focus:outline-none focus:border-white/30"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-medium text-zinc-300 mb-1.5">
-                    Supabase Anon Key
-                  </label>
-                  <input
-                    type="password"
-                    value={anonKey}
-                    onChange={(e) => setAnonKey(e.target.value)}
-                    placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
-                    className="w-full px-4 py-2.5 rounded-full bg-[#1A1A1A] border border-white/[0.08] text-sm text-white placeholder:text-zinc-500 focus:outline-none focus:border-white/30"
-                  />
-                </div>
-
-                <label className="flex items-center gap-2.5 text-xs text-zinc-300 cursor-pointer pt-1">
-                  <input
-                    type="checkbox"
-                    checked={pushLocalFirst}
-                    onChange={(e) => setPushLocalFirst(e.target.checked)}
-                    className="rounded border-white/20 bg-[#1A1A1A] accent-amber-300"
-                  />
-                  <span>Push existing local playlists &amp; liked songs to Supabase on connect</span>
-                </label>
-
-                <div className="flex flex-wrap items-center gap-2.5 pt-2">
-                  <button
-                    type="submit"
-                    disabled={busy}
-                    className="px-5 py-2.5 rounded-full bg-white hover:bg-zinc-200 disabled:opacity-50 text-black text-sm font-semibold transition-colors"
-                  >
-                    {busy ? 'Connecting...' : supabaseConfig.enabled ? 'Update & Sync' : 'Connect & Sync'}
-                  </button>
-
-                  {supabaseConfig.enabled && (
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() => void handleDisconnect()}
-                      className="px-4 py-2.5 rounded-full bg-[#1A1A1A] hover:bg-[#242424] border border-white/[0.08] text-sm font-medium text-zinc-200 transition-colors"
-                    >
-                      Use LocalStorage Only
-                    </button>
-                  )}
-                </div>
-              </form>
             </section>
           )}
         </div>
