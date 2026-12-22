@@ -172,13 +172,13 @@ export function SocialAuthModal({
       role="dialog"
       aria-modal="true"
       aria-label="Sign in to MusickaPH"
-      className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-[#000000]/95 backdrop-blur-md"
+      className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-[#14110F]/95 backdrop-blur-md"
       onClick={() => {
         if (dismissible && onClose) onClose();
       }}
     >
       <div
-        className="w-full max-w-sm rounded-3xl bg-[#121212] border border-white/[0.1] p-6 space-y-5 shadow-2xl relative"
+        className="w-full max-w-sm rounded-[6px] bg-[#1F1A17] border border-[#332A24] p-6 space-y-5 shadow-2xl relative"
         onClick={(e) => e.stopPropagation()}
       >
         {dismissible && onClose && (
@@ -186,7 +186,7 @@ export function SocialAuthModal({
             type="button"
             onClick={onClose}
             aria-label="Close sign in dialog"
-            className="absolute top-4 right-4 p-2 rounded-full text-[#9CA3AF] hover:text-white hover:bg-white/[0.08] transition-colors"
+            className="absolute top-4 right-4 p-2 rounded-[6px] text-[#B5A89B] hover:text-[#F5EFE6] hover:bg-[#14110F] transition-colors"
           >
             <X size={18} />
           </button>
@@ -194,12 +194,14 @@ export function SocialAuthModal({
 
         {/* Header */}
         <div className="flex flex-col items-center text-center pt-1 space-y-2.5">
-          <div className="w-12 h-12 rounded-2xl bg-[#FACC15]/15 border border-[#FACC15]/30 flex items-center justify-center text-[#FACC15]">
+          <div className="w-12 h-12 rounded-[6px] bg-[#E05A47]/15 border border-[#E05A47]/35 flex items-center justify-center text-[#E05A47]">
             <Music2 size={22} />
           </div>
           <div>
-            <h1 className="font-display text-xl font-bold text-white">Welcome to MusickaPH</h1>
-            <p className="text-xs text-[#9CA3AF] mt-1">
+            <h1 className="font-display text-2xl font-extrabold text-[#F5EFE6]">
+              Welcome to MusickaPH
+            </h1>
+            <p className="text-xs text-[#B5A89B] mt-1">
               Sign in to keep your playlists and listening history ready across devices.
             </p>
           </div>
@@ -211,10 +213,10 @@ export function SocialAuthModal({
             type="button"
             disabled={isBusy}
             onClick={() => void handleGoogle()}
-            className="w-full py-3 px-4 rounded-2xl bg-[#1A1A1A] hover:bg-[#222222] disabled:opacity-60 border border-white/[0.12] hover:border-[#FACC15]/40 text-sm font-semibold text-white flex items-center justify-center gap-3 transition-colors"
+            className="w-full py-3 px-4 rounded-[6px] bg-[#14110F] hover:bg-[#28211D] disabled:opacity-60 border border-[#332A24] hover:border-[#E05A47]/50 text-sm font-semibold text-[#F5EFE6] flex items-center justify-center gap-3 transition-colors"
           >
             {activeAction === 'google' ? (
-              <Loader2 size={17} className="animate-spin text-[#FACC15]" />
+              <Loader2 size={17} className="animate-spin text-[#E05A47]" />
             ) : (
               <GoogleIcon />
             )}
@@ -225,10 +227,10 @@ export function SocialAuthModal({
             type="button"
             disabled={isBusy}
             onClick={() => void handleFacebook()}
-            className="w-full py-3 px-4 rounded-2xl bg-[#1A1A1A] hover:bg-[#222222] disabled:opacity-60 border border-white/[0.12] hover:border-[#FACC15]/40 text-sm font-semibold text-white flex items-center justify-center gap-3 transition-colors"
+            className="w-full py-3 px-4 rounded-[6px] bg-[#14110F] hover:bg-[#28211D] disabled:opacity-60 border border-[#332A24] hover:border-[#E05A47]/50 text-sm font-semibold text-[#F5EFE6] flex items-center justify-center gap-3 transition-colors"
           >
             {activeAction === 'facebook' ? (
-              <Loader2 size={17} className="animate-spin text-[#FACC15]" />
+              <Loader2 size={17} className="animate-spin text-[#E05A47]" />
             ) : (
               <FacebookIcon />
             )}
@@ -242,7 +244,7 @@ export function SocialAuthModal({
         {errorMessage && (
           <div
             role="alert"
-            className="rounded-2xl bg-amber-500/10 border border-[#FACC15]/30 px-3.5 py-2.5 text-xs text-amber-200 leading-relaxed"
+            className="rounded-[6px] bg-[#E05A47]/10 border border-[#E05A47]/40 px-3.5 py-2.5 text-xs text-[#F5EFE6] leading-relaxed"
           >
             {errorMessage}
           </div>
@@ -251,7 +253,7 @@ export function SocialAuthModal({
         {statusMessage && (
           <div
             role="status"
-            className="rounded-2xl bg-emerald-500/10 border border-emerald-400/30 px-3.5 py-2.5 text-xs text-emerald-300 flex items-center gap-2"
+            className="rounded-[6px] bg-emerald-500/10 border border-emerald-400/30 px-3.5 py-2.5 text-xs text-emerald-300 flex items-center gap-2"
           >
             <CheckCircle2 size={15} className="shrink-0" />
             <span>{statusMessage}</span>
@@ -260,9 +262,9 @@ export function SocialAuthModal({
 
         {/* Optional Email/Password Divider */}
         <div className="flex items-center gap-3">
-          <div className="h-px flex-1 bg-white/[0.08]" />
-          <span className="text-[11px] uppercase tracking-wider text-[#9CA3AF]">or</span>
-          <div className="h-px flex-1 bg-white/[0.08]" />
+          <div className="h-px flex-1 bg-[#332A24]" />
+          <span className="text-[11px] uppercase tracking-wider text-[#B5A89B]">or</span>
+          <div className="h-px flex-1 bg-[#332A24]" />
         </div>
 
         {/* Collapsible Email/Password Form */}
@@ -272,7 +274,7 @@ export function SocialAuthModal({
             disabled={isBusy}
             onClick={() => setShowEmailForm((prev) => !prev)}
             aria-expanded={showEmailForm}
-            className="w-full py-2.5 px-4 rounded-2xl bg-white/[0.05] hover:bg-white/[0.09] border border-white/[0.08] text-xs font-semibold text-zinc-200 flex items-center justify-center gap-1.5 transition-colors"
+            className="w-full py-2.5 px-4 rounded-[6px] bg-[#14110F] hover:bg-[#28211D] border border-[#332A24] text-xs font-semibold text-[#F5EFE6] flex items-center justify-center gap-1.5 transition-colors"
           >
             <span>Continue with Email</span>
             {showEmailForm ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
@@ -281,7 +283,7 @@ export function SocialAuthModal({
           {showEmailForm && (
             <form onSubmit={handleEmailSubmit} className="space-y-2.5 pt-0.5">
               <div>
-                <label htmlFor="auth-email" className="block text-[11px] font-medium text-zinc-300 mb-1">
+                <label htmlFor="auth-email" className="block text-[11px] font-medium text-[#F5EFE6] mb-1">
                   Email
                 </label>
                 <input
@@ -294,12 +296,12 @@ export function SocialAuthModal({
                     if (errorMessage) setErrorMessage(null);
                   }}
                   placeholder="you@example.com"
-                  className="w-full px-3.5 py-2.5 rounded-2xl bg-[#1A1A1A] border border-white/[0.1] text-sm text-white placeholder:text-zinc-500 focus:outline-none focus:border-[#FACC15]/60"
+                  className="w-full px-3.5 py-2.5 rounded-[6px] bg-[#14110F] border border-[#332A24] text-sm text-[#F5EFE6] placeholder:text-[#B5A89B]/60 focus:outline-none focus:border-[#E05A47]"
                 />
               </div>
 
               <div>
-                <label htmlFor="auth-password" className="block text-[11px] font-medium text-zinc-300 mb-1">
+                <label htmlFor="auth-password" className="block text-[11px] font-medium text-[#F5EFE6] mb-1">
                   Password
                 </label>
                 <input
@@ -312,14 +314,14 @@ export function SocialAuthModal({
                     if (errorMessage) setErrorMessage(null);
                   }}
                   placeholder="At least 6 characters"
-                  className="w-full px-3.5 py-2.5 rounded-2xl bg-[#1A1A1A] border border-white/[0.1] text-sm text-white placeholder:text-zinc-500 focus:outline-none focus:border-[#FACC15]/60"
+                  className="w-full px-3.5 py-2.5 rounded-[6px] bg-[#14110F] border border-[#332A24] text-sm text-[#F5EFE6] placeholder:text-[#B5A89B]/60 focus:outline-none focus:border-[#E05A47]"
                 />
               </div>
 
               <button
                 type="submit"
                 disabled={isBusy}
-                className="w-full py-2.5 rounded-full bg-[#FACC15] hover:bg-amber-300 disabled:opacity-60 text-black text-sm font-semibold flex items-center justify-center gap-2 transition-colors"
+                className="w-full py-2.5 rounded-[6px] bg-[#E05A47] hover:bg-[#EA6B58] disabled:opacity-60 text-[#14110F] text-sm font-bold flex items-center justify-center gap-2 transition-colors"
               >
                 {activeAction === 'email' && <Loader2 size={15} className="animate-spin" />}
                 <span>{activeAction === 'email' ? 'Signing in...' : 'Sign in with Email'}</span>
@@ -333,7 +335,7 @@ export function SocialAuthModal({
           type="button"
           disabled={isBusy}
           onClick={handleGuest}
-          className="w-full py-2 text-xs font-medium text-[#9CA3AF] hover:text-[#FACC15] transition-colors"
+          className="w-full py-2 text-xs font-medium text-[#B5A89B] hover:text-[#E05A47] transition-colors"
         >
           Continue as Guest
         </button>

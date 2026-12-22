@@ -232,6 +232,7 @@ public class MediaPlaybackService extends Service {
                     applyQueueEntryMetadata(queue.get(idx));
                     updateMetadata();
                     updateNotification();
+                    syncWidgets();
                     dispatchStateChange();
                     persistSession();
                 }
@@ -534,6 +535,7 @@ public class MediaPlaybackService extends Service {
         updateMetadata();
         updatePlaybackState();
         updateNotification();
+        syncWidgets();
         updateWakeLock();
     }
 
@@ -572,6 +574,7 @@ public class MediaPlaybackService extends Service {
                                 currentArtworkBitmap = bitmap;
                                 updateMetadata();
                                 updateNotification();
+                                syncWidgets();
                             }
                         });
                     }
@@ -628,6 +631,20 @@ public class MediaPlaybackService extends Service {
         mediaSession.setMetadata(builder.build());
     }
 
+    private void syncWidgets() {
+        WidgetStateStore.savePlayback(
+            this,
+            currentTrackId,
+            currentTitle,
+            currentArtist,
+            currentArtworkUrl,
+            currentIsPlaying,
+            currentPositionMs,
+            currentDurationMs,
+            currentArtworkBitmap
+        );
+    }
+
     private void updatePlaybackState() {
         if (mediaSession == null) return;
         long actions =
@@ -649,6 +666,7 @@ public class MediaPlaybackService extends Service {
             .build();
 
         mediaSession.setPlaybackState(playbackState);
+        syncWidgets();
     }
 
     private void updateNotification() {

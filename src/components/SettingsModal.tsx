@@ -32,10 +32,11 @@ import type { SupabaseConfig, Track } from '../types/music';
 import { AndroidApkDownloadButton, PWAInstallButton } from './PWAInstallButton';
 import { WidgetPreviewSection } from './WidgetPreviewSection';
 
-type SettingsTab = 'playback' | 'widgets' | 'storage' | 'cloud';
+export type SettingsTab = 'playback' | 'widgets' | 'storage' | 'cloud';
 
 interface SettingsModalProps {
   open: boolean;
+  initialTab?: SettingsTab;
   supabaseConfig: SupabaseConfig;
   syncMessage: string | null;
   syncError: string | null;
@@ -67,6 +68,8 @@ interface SettingsModalProps {
   onTogglePlay?: () => void;
   onPrev?: () => void;
   onNext?: () => void;
+  onSeek?: (time: number) => void;
+  onOpenFullLyrics?: () => void;
 }
 
 const TABS: Array<{ id: SettingsTab; label: string }> = [
@@ -78,6 +81,7 @@ const TABS: Array<{ id: SettingsTab; label: string }> = [
 
 export function SettingsModal({
   open,
+  initialTab = 'playback',
   supabaseConfig,
   syncMessage,
   syncError,
@@ -109,8 +113,10 @@ export function SettingsModal({
   onTogglePlay,
   onPrev,
   onNext,
+  onSeek,
+  onOpenFullLyrics,
 }: SettingsModalProps) {
-  const [activeTab, setActiveTab] = useState<SettingsTab>('playback');
+  const [activeTab, setActiveTab] = useState<SettingsTab>(initialTab);
   const [url, setUrl] = useState(supabaseConfig.url);
   const [anonKey, setAnonKey] = useState(supabaseConfig.anonKey);
   const [pushLocalFirst, setPushLocalFirst] = useState(true);
@@ -121,6 +127,12 @@ export function SettingsModal({
   const [copiedSql, setCopiedSql] = useState(false);
 
   const importInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (open) {
+      setActiveTab(initialTab);
+    }
+  }, [open, initialTab]);
 
   useEffect(() => {
     if (!open) return;
@@ -205,19 +217,19 @@ export function SettingsModal({
       role="dialog"
       aria-modal="true"
       aria-label="Settings"
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#14110F]/80 backdrop-blur-sm"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-xl max-h-[88vh] flex flex-col overflow-hidden rounded-3xl bg-[#141414] border border-white/[0.1] shadow-2xl"
+        className="w-full max-w-xl max-h-[88vh] flex flex-col overflow-hidden rounded-[6px] bg-[#14110F] border border-[#332A24] shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="px-6 pt-5 pb-3 border-b border-white/[0.06] space-y-4 shrink-0">
+        <div className="px-6 pt-5 pb-3 border-b border-[#332A24] space-y-4 shrink-0">
           <div className="flex items-center justify-between">
             <div>
-              <h2 className="font-display text-lg font-bold text-white">Settings</h2>
-              <p className="text-xs text-[#9CA3AF]">
+              <h2 className="font-display text-lg font-extrabold text-[#F5EFE6]">Settings</h2>
+              <p className="text-xs text-[#B5A89B]">
                 {likedCount} liked songs · {playlistCount} playlists ·{' '}
                 {supabaseConfig.enabled ? 'Cloud Sync active' : 'Local storage'}
               </p>
@@ -226,7 +238,7 @@ export function SettingsModal({
               type="button"
               onClick={onClose}
               aria-label="Close settings"
-              className="p-2 rounded-full text-[#9CA3AF] hover:text-white hover:bg-white/[0.08]"
+              className="p-2 rounded-[6px] text-[#B5A89B] hover:text-[#F5EFE6] hover:bg-[#1F1A17]"
             >
               <X size={18} />
             </button>
@@ -236,7 +248,7 @@ export function SettingsModal({
           <div
             role="tablist"
             aria-label="Settings sections"
-            className="flex items-center gap-1 p-1 rounded-full bg-[#0B0B0B] border border-white/[0.07]"
+            className="flex items-center gap-1 p-1 rounded-[6px] bg-[#1F1A17] border border-[#332A24]"
           >
             {TABS.map((tab) => {
               const active = activeTab === tab.id;
@@ -247,8 +259,8 @@ export function SettingsModal({
                   aria-selected={active}
                   type="button"
                   onClick={() => setActiveTab(tab.id)}
-                  className={`flex-1 px-3 py-1.5 rounded-full text-xs font-semibold transition-colors whitespace-nowrap ${
-                    active ? 'bg-white text-black' : 'text-[#9CA3AF] hover:text-white'
+                  className={`flex-1 px-3 py-1.5 rounded-[4px] text-xs font-semibold transition-colors whitespace-nowrap ${
+                    active ? 'bg-[#F5EFE6] text-[#14110F]' : 'text-[#B5A89B] hover:text-[#F5EFE6]'
                   }`}
                 >
                   {tab.label}
@@ -274,32 +286,32 @@ export function SettingsModal({
 
           {activeTab === 'playback' && (
             <section className="space-y-4">
-              <div className="rounded-2xl bg-[#1A1A1A] border border-white/[0.07] p-4 space-y-4">
-                <h3 className="font-display text-sm font-semibold text-white flex items-center gap-2">
-                  <Sliders size={15} className="text-amber-300" />
+              <div className="rounded-[6px] bg-[#1F1A17] border border-[#332A24] p-4 space-y-4">
+                <h3 className="font-display text-sm font-bold text-[#F5EFE6] flex items-center gap-2">
+                  <Sliders size={15} className="text-[#E05A47]" />
                   <span>Audio &amp; Playback</span>
                 </h3>
 
                 {/* Audio Quality */}
                 <div className="flex items-center justify-between gap-3">
                   <div>
-                    <div className="text-xs font-medium text-white">Audio Quality</div>
-                    <div className="text-[11px] text-[#9CA3AF]">
+                    <div className="text-xs font-medium text-[#F5EFE6]">Audio Quality</div>
+                    <div className="text-[11px] text-[#B5A89B]">
                       {prefs.audioQuality === 'high'
                         ? 'Best available bitrate (up to 320 kbps)'
                         : 'Lower bandwidth (96 kbps saver)'}
                     </div>
                   </div>
-                  <div className="flex items-center p-0.5 rounded-full bg-black/50 border border-white/[0.08] shrink-0">
+                  <div className="flex items-center p-0.5 rounded-[6px] bg-[#14110F] border border-[#332A24] shrink-0">
                     {(['high', 'saver'] as AudioQuality[]).map((q) => (
                       <button
                         key={q}
                         type="button"
                         onClick={() => onUpdatePrefs({ ...prefs, audioQuality: q })}
-                        className={`px-3 py-1 rounded-full text-[11px] font-semibold transition-colors ${
+                        className={`px-3 py-1 rounded-[4px] text-[11px] font-semibold transition-colors ${
                           prefs.audioQuality === q
-                            ? 'bg-white text-black'
-                            : 'text-[#9CA3AF] hover:text-white'
+                            ? 'bg-[#F5EFE6] text-[#14110F]'
+                            : 'text-[#B5A89B] hover:text-[#F5EFE6]'
                         }`}
                       >
                         {q === 'high' ? 'High' : 'Saver'}
@@ -311,19 +323,19 @@ export function SettingsModal({
                 {/* Crossfade */}
                 <div className="flex items-center justify-between gap-3">
                   <div>
-                    <div className="text-xs font-medium text-white">Crossfade</div>
-                    <div className="text-[11px] text-[#9CA3AF]">Smooth fade between tracks</div>
+                    <div className="text-xs font-medium text-[#F5EFE6]">Crossfade</div>
+                    <div className="text-[11px] text-[#B5A89B]">Smooth fade between tracks</div>
                   </div>
-                  <div className="flex items-center p-0.5 rounded-full bg-black/50 border border-white/[0.08] shrink-0">
+                  <div className="flex items-center p-0.5 rounded-[6px] bg-[#14110F] border border-[#332A24] shrink-0">
                     {([0, 3, 6] as CrossfadeSeconds[]).map((sec) => (
                       <button
                         key={sec}
                         type="button"
                         onClick={() => onUpdatePrefs({ ...prefs, crossfadeSeconds: sec })}
-                        className={`px-2.5 py-1 rounded-full text-[11px] font-semibold transition-colors ${
+                        className={`px-2.5 py-1 rounded-[4px] text-[11px] font-semibold transition-colors ${
                           prefs.crossfadeSeconds === sec
-                            ? 'bg-white text-black'
-                            : 'text-[#9CA3AF] hover:text-white'
+                            ? 'bg-[#F5EFE6] text-[#14110F]'
+                            : 'text-[#B5A89B] hover:text-[#F5EFE6]'
                         }`}
                       >
                         {sec === 0 ? 'Off' : `${sec}s`}
@@ -333,15 +345,15 @@ export function SettingsModal({
                 </div>
 
                 {/* Offline Mode Toggle */}
-                <div className="flex items-center justify-between gap-3 pt-2 border-t border-white/[0.06]">
+                <div className="flex items-center justify-between gap-3 pt-2 border-t border-[#332A24]">
                   <div className="flex items-center gap-2.5">
                     <WifiOff
                       size={15}
-                      className={prefs.offlineMode ? 'text-amber-300' : 'text-[#9CA3AF]'}
+                      className={prefs.offlineMode ? 'text-[#E05A47]' : 'text-[#B5A89B]'}
                     />
                     <div>
-                      <div className="text-xs font-medium text-white">Offline Mode</div>
-                      <div className="text-[11px] text-[#9CA3AF]">
+                      <div className="text-xs font-medium text-[#F5EFE6]">Offline Mode</div>
+                      <div className="text-[11px] text-[#B5A89B]">
                         Play only saved Local Music tracks
                       </div>
                     </div>
@@ -352,13 +364,17 @@ export function SettingsModal({
                     aria-checked={prefs.offlineMode}
                     aria-label="Toggle Offline Mode"
                     onClick={() => onUpdatePrefs({ ...prefs, offlineMode: !prefs.offlineMode })}
-                    className={`relative w-11 h-6 rounded-full transition-colors shrink-0 ${
-                      prefs.offlineMode ? 'bg-amber-400' : 'bg-white/[0.14]'
+                    className={`relative w-11 h-6 rounded-[6px] transition-colors shrink-0 border ${
+                      prefs.offlineMode
+                        ? 'bg-[#E05A47] border-[#E05A47]'
+                        : 'bg-[#14110F] border-[#332A24]'
                     }`}
                   >
                     <span
-                      className={`block w-4 h-4 rounded-full bg-black transition-transform ${
-                        prefs.offlineMode ? 'translate-x-6' : 'translate-x-1'
+                      className={`block w-4 h-4 rounded-[3px] transition-transform ${
+                        prefs.offlineMode
+                          ? 'bg-[#14110F] translate-x-5'
+                          : 'bg-[#B5A89B] translate-x-1'
                       }`}
                     />
                   </button>
@@ -372,17 +388,17 @@ export function SettingsModal({
                     onClose();
                     onOpenEqualizer();
                   }}
-                  className="w-full rounded-2xl bg-[#1A1A1A] hover:bg-[#222222] border border-white/[0.07] px-4 py-3.5 flex items-center justify-between text-xs font-medium text-white transition-colors"
+                  className="w-full rounded-[6px] bg-[#1F1A17] hover:bg-[#28211D] border border-[#332A24] px-4 py-3.5 flex items-center justify-between text-xs font-medium text-[#F5EFE6] transition-colors"
                 >
                   <span className="flex items-center gap-2.5">
-                    <SlidersHorizontal size={15} className="text-amber-300" />
+                    <SlidersHorizontal size={15} className="text-[#E05A47]" />
                     <span>Equalizer</span>
                   </span>
                   <span
-                    className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${
+                    className={`px-2.5 py-0.5 rounded-[4px] text-[11px] font-semibold border ${
                       prefs.equalizerEnabled
-                        ? 'bg-amber-400/15 text-amber-300 border border-amber-300/30'
-                        : 'bg-white/[0.07] text-[#9CA3AF]'
+                        ? 'bg-[#E05A47]/15 text-[#E05A47] border-[#E05A47]/40'
+                        : 'bg-[#14110F] text-[#B5A89B] border-[#332A24]'
                     }`}
                   >
                     {prefs.equalizerEnabled ? getPresetLabel(prefs.equalizerPreset) : 'Off'}
@@ -397,13 +413,13 @@ export function SettingsModal({
                     onClose();
                     onOpenShortcuts();
                   }}
-                  className="w-full rounded-2xl bg-[#1A1A1A] hover:bg-[#222222] border border-white/[0.07] px-4 py-3.5 flex items-center justify-between text-xs font-medium text-white transition-colors"
+                  className="w-full rounded-[6px] bg-[#1F1A17] hover:bg-[#28211D] border border-[#332A24] px-4 py-3.5 flex items-center justify-between text-xs font-medium text-[#F5EFE6] transition-colors"
                 >
                   <span className="flex items-center gap-2.5">
-                    <Keyboard size={15} className="text-amber-300" />
+                    <Keyboard size={15} className="text-[#E05A47]" />
                     <span>Keyboard Shortcuts</span>
                   </span>
-                  <kbd className="px-2 py-0.5 rounded bg-black/50 border border-white/[0.1] font-mono-num text-[11px] text-[#9CA3AF]">
+                  <kbd className="px-2 py-0.5 rounded-[4px] bg-[#14110F] border border-[#332A24] font-mono-num text-[11px] text-[#B5A89B]">
                     ?
                   </kbd>
                 </button>
@@ -494,6 +510,15 @@ export function SettingsModal({
               onTogglePlay={onTogglePlay}
               onPrev={onPrev}
               onNext={onNext}
+              onSeek={onSeek}
+              onOpenFullLyrics={
+                onOpenFullLyrics
+                  ? () => {
+                      onClose();
+                      onOpenFullLyrics();
+                    }
+                  : undefined
+              }
             />
           )}
 
@@ -571,18 +596,18 @@ export function SettingsModal({
           {activeTab === 'cloud' && (
             <section className="space-y-4">
               {/* Account / Social Sign-In */}
-              <div className="rounded-2xl bg-[#1A1A1A] border border-white/[0.07] p-4 flex items-center justify-between gap-3">
+              <div className="rounded-[6px] bg-[#1F1A17] border border-[#332A24] p-4 flex items-center justify-between gap-3">
                 <div className="flex items-center gap-3 min-w-0">
-                  <div className="w-10 h-10 rounded-full bg-[#FACC15]/15 border border-[#FACC15]/25 flex items-center justify-center text-[#FACC15] shrink-0">
+                  <div className="w-10 h-10 rounded-[6px] bg-[#E05A47]/15 border border-[#E05A47]/35 flex items-center justify-center text-[#E05A47] shrink-0">
                     <UserCircle2 size={19} />
                   </div>
                   <div className="min-w-0">
-                    <div className="text-sm font-semibold text-white truncate">
+                    <div className="text-sm font-semibold text-[#F5EFE6] truncate">
                       {authSession && authSession.provider !== 'guest'
                         ? authSession.displayName || authSession.email || 'Signed in'
                         : 'Guest Listener'}
                     </div>
-                    <div className="text-xs text-[#9CA3AF] truncate">
+                    <div className="text-xs text-[#B5A89B] truncate">
                       {authSession && authSession.provider !== 'guest'
                         ? `Connected via ${authSession.provider}`
                         : 'Sign in with Google or Facebook'}
@@ -593,7 +618,7 @@ export function SettingsModal({
                   <button
                     type="button"
                     onClick={onSignOut}
-                    className="px-3.5 py-1.5 rounded-full bg-white/[0.08] hover:bg-white/[0.14] text-xs font-semibold text-white flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+                    className="px-3.5 py-1.5 rounded-[6px] bg-[#14110F] hover:bg-[#2A231F] border border-[#332A24] text-xs font-semibold text-[#F5EFE6] flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
                   >
                     <LogOut size={13} />
                     <span>Sign out</span>
@@ -606,7 +631,7 @@ export function SettingsModal({
                         onClose();
                         onOpenAuth();
                       }}
-                      className="px-3.5 py-1.5 rounded-full bg-[#FACC15] hover:bg-amber-300 text-black text-xs font-semibold transition-colors whitespace-nowrap shrink-0"
+                      className="px-3.5 py-1.5 rounded-[6px] bg-[#E05A47] hover:bg-[#EA6B58] text-[#14110F] text-xs font-bold transition-colors whitespace-nowrap shrink-0"
                     >
                       Sign in
                     </button>
@@ -615,34 +640,34 @@ export function SettingsModal({
               </div>
 
               {/* Active Local Storage Summary */}
-              <div className="rounded-2xl bg-[#1A1A1A] border border-white/[0.07] p-4 flex items-center gap-3">
-                <div className="w-10 h-10 rounded-full bg-white/[0.08] flex items-center justify-center text-white shrink-0">
+              <div className="rounded-[6px] bg-[#1F1A17] border border-[#332A24] p-4 flex items-center gap-3">
+                <div className="w-10 h-10 rounded-[6px] bg-[#14110F] border border-[#332A24] flex items-center justify-center text-[#F5EFE6] shrink-0">
                   <HardDrive size={18} />
                 </div>
                 <div>
-                  <div className="text-sm font-semibold text-white">
+                  <div className="text-sm font-semibold text-[#F5EFE6]">
                     Offline LocalStorage Active
                   </div>
-                  <div className="text-xs text-[#9CA3AF] font-mono-num">
+                  <div className="text-xs text-[#B5A89B] font-mono-num">
                     {likedCount} liked songs · {playlistCount} playlists
                   </div>
                 </div>
               </div>
 
               {/* Clean Follow @musikaph Instagram Section */}
-              <div className="rounded-2xl bg-gradient-to-br from-[#23190E] via-[#171412] to-[#121212] border border-amber-300/20 p-5 space-y-4">
+              <div className="rounded-[6px] bg-[#1F1A17] border border-[#332A24] p-5 space-y-4">
                 <div className="flex items-start gap-3.5">
-                  <div className="w-11 h-11 rounded-2xl bg-amber-400/15 border border-amber-300/30 flex items-center justify-center text-amber-300 shrink-0">
+                  <div className="w-11 h-11 rounded-[6px] bg-[#E05A47]/15 border border-[#E05A47]/35 flex items-center justify-center text-[#E05A47] shrink-0">
                     <Instagram size={20} />
                   </div>
                   <div className="min-w-0">
-                    <h3 className="font-display text-base font-bold text-white">
+                    <h3 className="font-display text-base font-bold text-[#F5EFE6]">
                       Follow @musikaph
                     </h3>
-                    <p className="text-xs text-[#9CA3AF] mt-1 leading-relaxed">
+                    <p className="text-xs text-[#B5A89B] mt-1 leading-relaxed">
                       Stay updated on new MusickaPH features, Android APK releases, and beta announcements on Instagram.
                     </p>
-                    <p className="text-[11px] text-amber-200/80 mt-2">
+                    <p className="text-[11px] text-[#F5EFE6]/80 mt-2">
                       Stored on this device — your playlists, likes, and downloads stay local.
                     </p>
                   </div>
@@ -653,7 +678,7 @@ export function SettingsModal({
                   target="_blank"
                   rel="noopener noreferrer"
                   aria-label="Follow @musikaph on Instagram"
-                  className="w-full px-5 py-3 rounded-full bg-amber-400 hover:bg-amber-300 text-black text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors"
+                  className="w-full px-5 py-3 rounded-[6px] bg-[#E05A47] hover:bg-[#EA6B58] text-[#14110F] text-sm font-bold inline-flex items-center justify-center gap-2 transition-colors"
                 >
                   <Instagram size={15} />
                   <span>Follow @musikaph on Instagram</span>
@@ -665,18 +690,18 @@ export function SettingsModal({
         </div>
 
         {/* Footer */}
-        <div className="px-6 py-3 border-t border-white/[0.06] bg-[#111111] flex items-center justify-between gap-3 shrink-0">
-          <span className="text-[11px] text-[#9CA3AF]">Follow Musicka</span>
+        <div className="px-6 py-3 border-t border-[#332A24] bg-[#14110F] flex items-center justify-between gap-3 shrink-0">
+          <span className="text-[11px] text-[#B5A89B]">Follow MusickaPH</span>
           <a
             href="https://www.instagram.com/musickaph/"
             target="_blank"
             rel="noopener noreferrer"
             aria-label="Follow @musikaph on Instagram"
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#1A1A1A] hover:bg-[#242424] border border-white/[0.08] text-xs font-medium text-zinc-200 hover:text-white transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300/50"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[6px] bg-[#1F1A17] hover:bg-[#2A231F] border border-[#332A24] text-xs font-medium text-[#F5EFE6] transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E05A47]/60"
           >
-            <Instagram size={14} className="text-amber-300" />
+            <Instagram size={14} className="text-[#E05A47]" />
             <span>@musikaph</span>
-            <ExternalLink size={11} className="text-[#9CA3AF]" />
+            <ExternalLink size={11} className="text-[#B5A89B]" />
           </a>
         </div>
       </div>

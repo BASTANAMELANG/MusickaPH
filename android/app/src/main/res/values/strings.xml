@@ -4,4 +4,15 @@
     <string name="title_activity_main">MusickaPH</string>
     <string name="package_name">com.musickaph.app</string>
     <string name="custom_url_scheme">com.musickaph.app</string>
+    <string name="widget_mini_label">MusickaPH Mini Player</string>
+    <string name="widget_mini_description">Compact 4×1 playback bar with Play/Pause and Next controls.</string>
+    <string name="widget_lyrics_label">MusickaPH Lyrics</string>
+    <string name="widget_lyrics_description">4×2 live synced lyrics preview with playback controls.</string>
+    <string name="widget_idle_subtitle">Tap to open MusickaPH</string>
+    <string name="widget_badge_lyrics">LYRICS</string>
+    <string name="widget_lyrics_empty">Play a track to see live lyrics</string>
+    <string name="widget_album_art_desc">Album artwork</string>
+    <string name="widget_play_pause_desc">Play or pause</string>
+    <string name="widget_next_desc">Next track</string>
+    <string name="widget_prev_desc">Previous track</string>
 </resources>

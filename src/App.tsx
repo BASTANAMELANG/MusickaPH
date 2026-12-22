@@ -22,7 +22,7 @@ import { OfflineBanner } from './components/PWAInstallButton';
 import { QueueDrawer } from './components/QueueDrawer';
 import { ReplayView } from './components/ReplayView';
 import { SearchView } from './components/SearchView';
-import { SettingsModal } from './components/SettingsModal';
+import { SettingsModal, type SettingsTab } from './components/SettingsModal';
 import { ShortcutsModal } from './components/ShortcutsModal';
 import { Sidebar } from './components/Sidebar';
 import { UpdateModal } from './components/UpdateModal';
@@ -48,7 +48,8 @@ import {
   recordListeningSeconds,
   recordTrackPlay,
 } from './services/listeningHistory';
-import { musicSource } from './services/musicSource';
+import { fetchTrackLyrics, musicSource } from './services/musicSource';
+import { updateNativeWidgetState } from './services/nativeMedia';
 import {
   type PlayerPreferences,
   readPlayerPreferences,
@@ -56,6 +57,7 @@ import {
 } from './services/playerPrefs';
 import type {
   ListeningStats,
+  LyricsData,
   NavSection,
   Playlist,
   SearchSourceFilter,
@@ -144,6 +146,7 @@ export default function App() {
   const [queueOpen, setQueueOpen] = useState(false);
   const [equalizerOpen, setEqualizerOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsInitialTab, setSettingsInitialTab] = useState<SettingsTab>('playback');
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [replayOpen, setReplayOpen] = useState(initialRoute.current.replay);
   const [importPlaylistOpen, setImportPlaylistOpen] = useState(false);
@@ -174,6 +177,16 @@ export default function App() {
 
   const handleUpdatePrefs = useCallback((next: PlayerPreferences) => {
     setPlayerPrefs(writePlayerPreferences(next));
+  }, []);
+
+  const handleOpenSettings = useCallback((tab: SettingsTab = 'playback') => {
+    setSettingsInitialTab(tab);
+    setSettingsOpen(true);
+  }, []);
+
+  const handleOpenWidgets = useCallback(() => {
+    setSettingsInitialTab('widgets');
+    setSettingsOpen(true);
   }, []);
 
   const handleCheckForUpdates = useCallback(async () => {
@@ -616,6 +629,141 @@ export default function App() {
     return () => clearInterval(interval);
   }, [isAppActive, player.isPlaying, player.isBuffering, player.currentTrack]);
 
+  // Native Android home screen widget state & lyrics sync (SharedPreferences bridge)
+  const widgetLyricsRef = useRef<{ trackId: string; data: LyricsData } | null>(null);
+  const lastWidgetSyncKeyRef = useRef<string>('');
+  const activeWidgetTrack = player.currentTrack;
+
+  useEffect(() => {
+    if (!Capacitor.isNativePlatform() || Capacitor.getPlatform() !== 'android') return;
+    if (!activeWidgetTrack) {
+      widgetLyricsRef.current = null;
+      return;
+    }
+    const trackId = activeWidgetTrack.track_id;
+    if (widgetLyricsRef.current?.trackId === trackId) return;
+
+    let cancelled = false;
+    widgetLyricsRef.current = { trackId, data: { synced: [], plain: null, source: 'none' } };
+
+    void fetchTrackLyrics(activeWidgetTrack)
+      .then((data) => {
+        if (cancelled) return;
+        widgetLyricsRef.current = { trackId, data };
+        // Force immediate push with newly loaded lyrics
+        lastWidgetSyncKeyRef.current = '';
+        const synced = data.synced;
+        let lyricsPrev = '';
+        let lyricsCurrent = '';
+        let lyricsNext = '';
+        let lyricsMode: 'synced' | 'plain' | 'none' = 'none';
+
+        if (synced.length > 0) {
+          lyricsMode = 'synced';
+          let activeIdx = 0;
+          for (let i = 0; i < synced.length; i++) {
+            if (synced[i].time <= player.currentTime + 0.15) activeIdx = i;
+            else break;
+          }
+          lyricsPrev = activeIdx > 0 ? synced[activeIdx - 1].text : '';
+          lyricsCurrent = synced[activeIdx]?.text || '';
+          lyricsNext = synced[activeIdx + 1]?.text || '';
+        } else if (data.plain) {
+          const lines = data.plain
+            .split(/\r?\n/)
+            .map((l) => l.trim())
+            .filter(Boolean);
+          if (lines.length > 0) {
+            lyricsMode = 'plain';
+            lyricsPrev = '';
+            lyricsCurrent = lines[0];
+            lyricsNext = lines[1] || '';
+          }
+        }
+
+        void updateNativeWidgetState({
+          trackId,
+          title: activeWidgetTrack.title,
+          artist: activeWidgetTrack.artist,
+          artworkUrl: activeWidgetTrack.artwork_url || '',
+          duration: player.duration || activeWidgetTrack.duration || 0,
+          position: player.currentTime,
+          isPlaying: player.isPlaying,
+          lyricsPrev,
+          lyricsCurrent,
+          lyricsNext,
+          lyricsMode,
+        });
+      })
+      .catch(() => {
+        // Keep widget functional with playback metadata even if lyrics lookup fails
+      });
+
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeWidgetTrack?.track_id]);
+
+  useEffect(() => {
+    if (!Capacitor.isNativePlatform() || Capacitor.getPlatform() !== 'android') return;
+    if (!activeWidgetTrack) return;
+
+    const trackId = activeWidgetTrack.track_id;
+    const lyricsEntry =
+      widgetLyricsRef.current?.trackId === trackId ? widgetLyricsRef.current.data : null;
+
+    let lyricsPrev = '';
+    let lyricsCurrent = '';
+    let lyricsNext = '';
+    let lyricsMode: 'synced' | 'plain' | 'none' = 'none';
+    let lineBucket = -1;
+
+    if (lyricsEntry && lyricsEntry.synced.length > 0) {
+      lyricsMode = 'synced';
+      let activeIdx = 0;
+      for (let i = 0; i < lyricsEntry.synced.length; i++) {
+        if (lyricsEntry.synced[i].time <= player.currentTime + 0.15) activeIdx = i;
+        else break;
+      }
+      lineBucket = activeIdx;
+      lyricsPrev = activeIdx > 0 ? lyricsEntry.synced[activeIdx - 1].text : '';
+      lyricsCurrent = lyricsEntry.synced[activeIdx]?.text || '';
+      lyricsNext = lyricsEntry.synced[activeIdx + 1]?.text || '';
+    } else if (lyricsEntry?.plain) {
+      const lines = lyricsEntry.plain
+        .split(/\r?\n/)
+        .map((l) => l.trim())
+        .filter(Boolean);
+      if (lines.length > 0) {
+        lyricsMode = 'plain';
+        lyricsCurrent = lines[0];
+        lyricsNext = lines[1] || '';
+        lineBucket = 0;
+      }
+    }
+
+    // Throttle bridge calls: push on track/play-state/lyric-line change or every 2s of progress
+    const secBucket = Math.floor(player.currentTime / 2);
+    const syncKey = `${trackId}|${player.isPlaying ? 1 : 0}|${lyricsMode}|${lineBucket}|${secBucket}`;
+    if (syncKey === lastWidgetSyncKeyRef.current) return;
+    lastWidgetSyncKeyRef.current = syncKey;
+
+    void updateNativeWidgetState({
+      trackId,
+      title: activeWidgetTrack.title,
+      artist: activeWidgetTrack.artist,
+      artworkUrl: activeWidgetTrack.artwork_url || '',
+      duration: player.duration || activeWidgetTrack.duration || 0,
+      position: player.currentTime,
+      isPlaying: player.isPlaying,
+      lyricsPrev,
+      lyricsCurrent,
+      lyricsNext,
+      lyricsMode,
+    });
+  }, [activeWidgetTrack, player.currentTime, player.duration, player.isPlaying]);
+
   const loadDiscovery = useCallback(async (genre: string) => {
     const requestId = ++discoveryRequestIdRef.current;
     setDiscoveryTracks([]);
@@ -752,7 +900,7 @@ export default function App() {
 
   return (
     <div
-      className="h-screen w-full flex flex-col bg-[#000000] text-[#FFFFFF] overflow-hidden"
+      className="h-screen w-full flex flex-col bg-[#14110F] text-[#F5EFE6] overflow-hidden"
       style={{
         paddingLeft: 'env(safe-area-inset-left, 0px)',
         paddingRight: 'env(safe-area-inset-right, 0px)',
@@ -776,17 +924,17 @@ export default function App() {
             setPlaylistModalOpen(true);
           }}
           onDeletePlaylist={handleDeletePlaylist}
-          onOpenSettings={() => setSettingsOpen(true)}
+          onOpenSettings={() => handleOpenSettings('playback')}
         />
 
         <main
           ref={mainScrollRef}
-          className="flex-1 min-w-0 overflow-y-auto bg-[#000000]"
+          className="flex-1 min-w-0 overflow-y-auto bg-[#14110F]"
           style={{
             paddingTop: 'env(safe-area-inset-top, 0px)',
             paddingBottom: player.currentTrack
-              ? 'calc(160px + env(safe-area-inset-bottom, 0px))'
-              : 'calc(96px + env(safe-area-inset-bottom, 0px))',
+              ? 'calc(136px + env(safe-area-inset-bottom, 0px))'
+              : 'calc(92px + env(safe-area-inset-bottom, 0px))',
           }}
         >
           {/* Keep HomeView mounted so mood selection, shelves, and scroll position survive tab switches */}
@@ -813,7 +961,8 @@ export default function App() {
               onAddToQueue={handleAddToQueue}
               onAddToPlaylist={(plId, track) => void handleAddToPlaylist(plId, track)}
               onRefresh={() => void loadDiscovery(selectedGenre)}
-              onOpenSettings={() => setSettingsOpen(true)}
+              onOpenSettings={() => handleOpenSettings('playback')}
+              onOpenWidgets={handleOpenWidgets}
               onOpenLibrary={() => handleNavigate({ type: 'library' })}
               onOpenReplay={handleOpenReplay}
             />
@@ -842,7 +991,7 @@ export default function App() {
                     setPlaylistModalOpen(true);
                   }}
                   onOpenImportPlaylist={() => setImportPlaylistOpen(true)}
-                  onOpenSettings={() => setSettingsOpen(true)}
+                  onOpenSettings={() => handleOpenSettings('playback')}
                 />
               )}
 
@@ -1047,6 +1196,7 @@ export default function App() {
         onToggleQueue={() => setQueueOpen((prev) => !prev)}
         equalizerEnabled={playerPrefs.equalizerEnabled}
         onOpenEqualizer={() => setEqualizerOpen(true)}
+        onOpenWidgets={handleOpenWidgets}
         onOpenArtist={handleOpenArtist}
         onPickFullStream={() =>
           player.currentTrack && handlePickStreamInYouTubeMusic(player.currentTrack)
@@ -1173,7 +1323,7 @@ export default function App() {
       <ImportPlaylistModal
         open={importPlaylistOpen}
         onClose={() => setImportPlaylistOpen(false)}
-        onOpenBackupSettings={() => setSettingsOpen(true)}
+        onOpenBackupSettings={() => handleOpenSettings('storage')}
         onImportTracks={async (playlistName, matchedTracks) => {
           const created = await library.createPlaylist(
             playlistName,
@@ -1190,6 +1340,7 @@ export default function App() {
       {/* Settings & Supabase Sync / JSON Backup Modal */}
       <SettingsModal
         open={settingsOpen}
+        initialTab={settingsInitialTab}
         supabaseConfig={library.supabaseConfig}
         syncMessage={library.syncMessage}
         syncError={library.syncError}
@@ -1225,6 +1376,12 @@ export default function App() {
         onTogglePlay={player.togglePlay}
         onPrev={player.prevTrack}
         onNext={player.nextTrack}
+        onSeek={player.seekTo}
+        onOpenFullLyrics={() => {
+          if (player.currentTrack) {
+            setNowPlayingOpen(true);
+          }
+        }}
       />
 
       {/* Social Login / Sign-In Modal (replaces beta invite gate) */}
@@ -1293,7 +1450,7 @@ export default function App() {
       {(player.playbackError || toast) && (
         <div
           role="status"
-          className="fixed z-[60] max-w-sm rounded-2xl bg-[#181818]/95 backdrop-blur-xl border border-white/[0.12] px-4 py-3 shadow-2xl flex items-center gap-3 text-xs text-white"
+          className="fixed z-[60] max-w-sm rounded-[6px] bg-[#1F1A17] border border-[#332A24] px-4 py-3 shadow-2xl flex items-center gap-3 text-xs text-[#F5EFE6]"
           style={{
             top: 'calc(16px + env(safe-area-inset-top, 0px))',
             right: 'calc(16px + env(safe-area-inset-right, 0px))',
@@ -1308,7 +1465,7 @@ export default function App() {
                 setToast(null);
                 fn?.();
               }}
-              className="px-3 py-1 rounded-full bg-white hover:bg-zinc-200 text-black font-semibold shrink-0 transition-colors"
+              className="px-3 py-1 rounded-[4px] bg-[#E05A47] hover:bg-[#EA6B58] text-[#14110F] font-bold shrink-0 transition-colors"
             >
               {toast.actionLabel}
             </button>
@@ -1320,7 +1477,7 @@ export default function App() {
               setToast(null);
             }}
             aria-label="Dismiss notification"
-            className="text-[#9CA3AF] hover:text-white shrink-0"
+            className="text-[#B5A89B] hover:text-[#F5EFE6] shrink-0"
           >
             <X size={14} />
           </button>

@@ -53,13 +53,10 @@ export function MobileNav({ activeNav, onNavigate }: MobileNavProps) {
   return (
     <nav
       aria-label="Mobile Navigation"
-      className="md:hidden fixed z-40 h-[58px] px-1.5 rounded-full bg-[#121212]/80 border border-white/[0.1] shadow-[0_14px_40px_rgba(0,0,0,0.8)] grid grid-cols-4 items-center gap-1"
+      className="md:hidden fixed bottom-0 left-0 right-0 z-40 px-2 bg-[#14110F] border-t border-[#332A24] grid grid-cols-4 items-center gap-1"
       style={{
-        left: 'calc(12px + env(safe-area-inset-left, 0px))',
-        right: 'calc(12px + env(safe-area-inset-right, 0px))',
-        bottom: 'calc(12px + env(safe-area-inset-bottom, 0px))',
-        backdropFilter: 'blur(24px)',
-        WebkitBackdropFilter: 'blur(24px)',
+        height: 'calc(58px + env(safe-area-inset-bottom, 0px))',
+        paddingBottom: 'env(safe-area-inset-bottom, 0px)',
       }}
     >
       {items.map(({ key, label, active, icon: Icon, onClick }) => (
@@ -68,13 +65,17 @@ export function MobileNav({ activeNav, onNavigate }: MobileNavProps) {
           type="button"
           onClick={onClick}
           aria-current={active ? 'page' : undefined}
-          className={`h-[46px] px-1 rounded-full flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300/60 ${
+          className={`h-[44px] px-1 rounded-[6px] flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E05A47]/60 ${
             active
-              ? 'bg-white/[0.12] text-white'
-              : 'text-[#9CA3AF] hover:text-white active:bg-white/[0.06]'
+              ? 'bg-[#1F1A17] text-[#F5EFE6]'
+              : 'text-[#B5A89B] hover:text-[#F5EFE6]'
           }`}
         >
-          <Icon size={17} strokeWidth={active ? 2.2 : 1.8} />
+          <Icon
+            size={17}
+            strokeWidth={active ? 2.2 : 1.8}
+            className={active ? 'text-[#E05A47]' : ''}
+          />
           <span className="truncate max-w-full">{label}</span>
         </button>
       ))}

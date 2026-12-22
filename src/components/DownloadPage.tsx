@@ -11,6 +11,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
+import appIcon from '../../assets/icon.png';
 import { PWAInstallButton } from './PWAInstallButton';
 
 const FALLBACK_RELEASE_URL = 'https://github.com/BASTANAMELANG/MusickaPH/releases/latest';
@@ -250,11 +251,17 @@ export function DownloadPage({ onBackToApp }: DownloadPageProps) {
             <span>Back to Musicka</span>
           </button>
 
-          <div className="flex items-center gap-2">
-            <div className="w-7 h-7 rounded-full bg-[#1A1A1A] border border-white/[0.12] flex items-center justify-center font-display font-bold text-xs">
-              M
+          <div className="flex items-center gap-2.5">
+            <div className="w-8 h-8 rounded-[6px] bg-[#1F1A17] border border-[#332A24] flex items-center justify-center overflow-hidden shrink-0">
+              <img
+                src={appIcon}
+                alt="MusickaPH logo"
+                className="w-full h-full object-contain scale-[1.28]"
+              />
             </div>
-            <span className="font-display font-bold text-sm tracking-tight">MusickaPH</span>
+            <span className="font-display font-bold text-sm tracking-tight text-[#F5EFE6]">
+              MusickaPH
+            </span>
           </div>
         </header>
 

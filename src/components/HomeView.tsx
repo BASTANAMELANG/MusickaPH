@@ -2,11 +2,14 @@ import {
   Car,
   ChevronRight,
   CloudRain,
+  Coffee,
   Compass,
+  Disc3,
   Download,
   Dumbbell,
   Heart,
   Instagram,
+  LayoutGrid,
   ListPlus,
   Moon,
   MoreVertical,
@@ -16,14 +19,13 @@ import {
   Plus,
   Radio,
   RefreshCw,
-  Sparkles,
   Sun,
   Trash2,
   User,
   Zap,
-  Coffee,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import appIcon from '../../assets/icon.png';
 import { DISCOVERY_GENRES, musicSource } from '../services/musicSource';
 import type { ListeningStats, Playlist, Track } from '../types/music';
 import { formatTime } from '../utils/format';
@@ -54,6 +56,7 @@ interface HomeViewProps {
   onAddToPlaylist: (playlistId: string, track: Track) => void;
   onRefresh: () => void;
   onOpenSettings: () => void;
+  onOpenWidgets?: () => void;
   onOpenLibrary: () => void;
   onOpenReplay?: () => void;
 }
@@ -61,78 +64,110 @@ interface HomeViewProps {
 interface MoodOption {
   id: string;
   label: string;
+  tag: string;
   subtitle: string;
   query: string;
   icon: typeof Zap;
-  gradient: string;
+  surface: string;
 }
 
 const MOOD_OPTIONS: MoodOption[] = [
   {
-    id: 'energy',
-    label: 'Energy',
-    subtitle: 'Upbeat & bold',
-    query: 'upbeat pop dance hits',
-    icon: Zap,
-    gradient: 'linear-gradient(135deg, #271C10 0%, #161412 100%)',
+    id: 'opm',
+    label: 'OPM Vibes',
+    tag: 'OPM',
+    subtitle: 'Pinoy favorites',
+    query: 'OPM Tagalog hits',
+    icon: Music,
+    surface: 'linear-gradient(145deg, #2C1C17 0%, #1F1A17 100%)',
   },
   {
     id: 'relax',
     label: 'Relax',
+    tag: 'Acoustic',
     subtitle: 'Easy acoustic',
     query: 'chill acoustic indie',
     icon: Coffee,
-    gradient: 'linear-gradient(135deg, #16211E 0%, #121414 100%)',
+    surface: 'linear-gradient(145deg, #25211A 0%, #1F1A17 100%)',
+  },
+  {
+    id: 'energy',
+    label: 'Energy',
+    tag: 'Upbeat',
+    subtitle: 'Upbeat & bold',
+    query: 'upbeat pop dance hits',
+    icon: Zap,
+    surface: 'linear-gradient(145deg, #2B1E16 0%, #1F1A17 100%)',
   },
   {
     id: 'blue',
     label: 'Feeling Blue',
+    tag: 'Ballad',
     subtitle: 'Soft ballads',
     query: 'sad emotional ballad',
     icon: CloudRain,
-    gradient: 'linear-gradient(135deg, #141B24 0%, #121214 100%)',
-  },
-  {
-    id: 'opm',
-    label: 'OPM Vibes',
-    subtitle: 'Pinoy favorites',
-    query: 'OPM Tagalog hits',
-    icon: Music,
-    gradient: 'linear-gradient(135deg, #251B14 0%, #141212 100%)',
+    surface: 'linear-gradient(145deg, #1E1C1D 0%, #1F1A17 100%)',
   },
   {
     id: 'latenight',
     label: 'Late Night',
+    tag: 'R&B',
     subtitle: 'After hours R&B',
     query: 'late night rnb chill',
     icon: Moon,
-    gradient: 'linear-gradient(135deg, #181722 0%, #121214 100%)',
+    surface: 'linear-gradient(145deg, #221A1B 0%, #1F1A17 100%)',
   },
   {
     id: 'workout',
     label: 'Workout',
+    tag: 'Hip-Hop',
     subtitle: 'High tempo',
     query: 'workout hip hop hype',
     icon: Dumbbell,
-    gradient: 'linear-gradient(135deg, #241914 0%, #131313 100%)',
+    surface: 'linear-gradient(145deg, #291B16 0%, #1F1A17 100%)',
   },
   {
     id: 'morning',
     label: 'Morning Glow',
+    tag: 'Pop',
     subtitle: 'Fresh start',
     query: 'feel good morning pop',
     icon: Sun,
-    gradient: 'linear-gradient(135deg, #262112 0%, #141312 100%)',
+    surface: 'linear-gradient(145deg, #2A2218 0%, #1F1A17 100%)',
   },
   {
     id: 'roadtrip',
     label: 'Roadtrip',
+    tag: 'Indie',
     subtitle: 'Open road anthems',
     query: 'indie rock singalong',
     icon: Car,
-    gradient: 'linear-gradient(135deg, #181F1A 0%, #121312 100%)',
+    surface: 'linear-gradient(145deg, #21201A 0%, #1F1A17 100%)',
   },
 ];
+
+function getCompactOriginTag(track: Track, defaultTag?: string): string {
+  const raw = (track.genre || '').trim();
+  if (raw) {
+    if (/opm|tagalog|pinoy|filipino|ppop|p-pop/i.test(raw)) return 'OPM';
+    if (/indie|alt/i.test(raw)) return 'Indie';
+    if (/acoustic|folk|singer/i.test(raw)) return 'Acoustic';
+    if (/r&b|rnb|soul/i.test(raw)) return 'R&B';
+    if (/hip[\s-]?hop|rap/i.test(raw)) return 'Hip-Hop';
+    if (/holiday|christmas|xmas/i.test(raw)) return 'Holiday';
+    if (/rock/i.test(raw)) return 'Rock';
+    if (/pop/i.test(raw)) return 'Pop';
+    return raw.split(/[\/,&]/)[0].trim().slice(0, 10);
+  }
+  const combined = `${track.title} ${track.artist}`.toLowerCase();
+  if (defaultTag && defaultTag !== 'All') return defaultTag;
+  if (/opm|tagalog|pinoy|harana|kundiman|bini|ben&ben|cup of joe|sb19|zack tabudlo|arthur nery/.test(combined)) {
+    return 'OPM';
+  }
+  if (/acoustic|unplugged/.test(combined)) return 'Acoustic';
+  if (/indie/.test(combined)) return 'Indie';
+  return 'OPM';
+}
 
 interface SongMixCardMenuProps {
   track: Track;
@@ -204,7 +239,7 @@ function SongMixCardMenu({
           setShowPlaylists(false);
         }}
         aria-label={`More options for ${track.title}`}
-        className="w-8 h-8 rounded-full flex items-center justify-center text-[#9CA3AF] hover:text-white hover:bg-white/[0.08] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
+        className="w-8 h-8 rounded-[6px] flex items-center justify-center text-[#B5A89B] hover:text-[#F5EFE6] hover:bg-[#332A24]/60 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E05A47]/60"
       >
         <MoreVertical size={15} />
       </button>
@@ -212,19 +247,19 @@ function SongMixCardMenu({
       {open && (
         <div
           onClick={(e) => e.stopPropagation()}
-          className="absolute right-0 top-9 z-50 w-52 rounded-2xl bg-[#181818] border border-white/[0.1] shadow-[0_18px_40px_rgba(0,0,0,0.8)] py-1.5 text-xs text-white"
+          className="absolute right-0 top-9 z-50 w-52 rounded-[6px] bg-[#1F1A17] border border-[#332A24] shadow-[0_18px_40px_rgba(0,0,0,0.75)] py-1.5 text-xs text-[#F5EFE6]"
         >
           {showPlaylists ? (
             <>
               <button
                 type="button"
                 onClick={() => setShowPlaylists(false)}
-                className="w-full px-3.5 py-2 text-left text-[#9CA3AF] hover:text-white border-b border-white/[0.06] font-medium"
+                className="w-full px-3.5 py-2 text-left text-[#B5A89B] hover:text-[#F5EFE6] border-b border-[#332A24] font-medium"
               >
                 ← Back
               </button>
               {playlists.length === 0 ? (
-                <div className="px-3.5 py-2.5 text-[#9CA3AF]">
+                <div className="px-3.5 py-2.5 text-[#B5A89B]">
                   No playlists yet. Create one in Library.
                 </div>
               ) : (
@@ -238,7 +273,7 @@ function SongMixCardMenu({
                         setOpen(false);
                         setShowPlaylists(false);
                       }}
-                      className="w-full px-3.5 py-2 text-left hover:bg-white/[0.08] truncate transition-colors"
+                      className="w-full px-3.5 py-2 text-left hover:bg-[#332A24]/60 truncate transition-colors"
                     >
                       {pl.name}
                     </button>
@@ -254,7 +289,7 @@ function SongMixCardMenu({
                   onPlay();
                   setOpen(false);
                 }}
-                className="w-full px-3.5 py-2 text-left hover:bg-white/[0.08] flex items-center gap-2.5 transition-colors"
+                className="w-full px-3.5 py-2 text-left hover:bg-[#332A24]/60 flex items-center gap-2.5 transition-colors"
               >
                 {isCurrent && isPlaying ? <Pause size={13} /> : <Play size={13} />}
                 <span>{isCurrent && isPlaying ? 'Pause' : 'Play'}</span>
@@ -266,11 +301,11 @@ function SongMixCardMenu({
                   onToggleLike();
                   setOpen(false);
                 }}
-                className="w-full px-3.5 py-2 text-left hover:bg-white/[0.08] flex items-center gap-2.5 transition-colors"
+                className="w-full px-3.5 py-2 text-left hover:bg-[#332A24]/60 flex items-center gap-2.5 transition-colors"
               >
                 <Heart
                   size={13}
-                  className={isLiked ? 'text-amber-300' : ''}
+                  className={isLiked ? 'text-[#E05A47]' : ''}
                   fill={isLiked ? 'currentColor' : 'none'}
                 />
                 <span>{isLiked ? 'Remove from Liked' : 'Like song'}</span>
@@ -282,7 +317,7 @@ function SongMixCardMenu({
                   onAddToQueue();
                   setOpen(false);
                 }}
-                className="w-full px-3.5 py-2 text-left hover:bg-white/[0.08] flex items-center gap-2.5 transition-colors"
+                className="w-full px-3.5 py-2 text-left hover:bg-[#332A24]/60 flex items-center gap-2.5 transition-colors"
               >
                 <ListPlus size={13} />
                 <span>Add to queue</span>
@@ -291,13 +326,13 @@ function SongMixCardMenu({
               <button
                 type="button"
                 onClick={() => setShowPlaylists(true)}
-                className="w-full px-3.5 py-2 text-left hover:bg-white/[0.08] flex items-center gap-2.5 transition-colors"
+                className="w-full px-3.5 py-2 text-left hover:bg-[#332A24]/60 flex items-center gap-2.5 transition-colors"
               >
                 <Plus size={13} />
                 <span>Add to playlist</span>
               </button>
 
-              <div className="my-1 border-t border-white/[0.06]" />
+              <div className="my-1 border-t border-[#332A24]" />
 
               {isDownloaded ? (
                 <button
@@ -306,7 +341,7 @@ function SongMixCardMenu({
                     onDeleteDownload();
                     setOpen(false);
                   }}
-                  className="w-full px-3.5 py-2 text-left hover:bg-white/[0.08] text-amber-300 flex items-center gap-2.5 transition-colors"
+                  className="w-full px-3.5 py-2 text-left hover:bg-[#332A24]/60 text-[#E05A47] flex items-center gap-2.5 transition-colors"
                 >
                   <Trash2 size={13} />
                   <span>Remove offline copy</span>
@@ -319,7 +354,7 @@ function SongMixCardMenu({
                     onDownload();
                     setOpen(false);
                   }}
-                  className="w-full px-3.5 py-2 text-left hover:bg-white/[0.08] disabled:opacity-50 flex items-center gap-2.5 transition-colors"
+                  className="w-full px-3.5 py-2 text-left hover:bg-[#332A24]/60 disabled:opacity-50 flex items-center gap-2.5 transition-colors"
                 >
                   <Download size={13} />
                   <span>{isDownloading ? 'Saving offline...' : 'Download offline'}</span>
@@ -336,6 +371,7 @@ function SongMixCardMenu({
 interface CuratedShelfProps {
   title: string;
   subtitle: string;
+  originTag: string;
   tracks: Track[];
   isLoading: boolean;
   currentTrackId?: string;
@@ -346,6 +382,7 @@ interface CuratedShelfProps {
 function CuratedShelf({
   title,
   subtitle,
+  originTag,
   tracks,
   isLoading,
   currentTrackId,
@@ -355,22 +392,27 @@ function CuratedShelf({
   if (!isLoading && tracks.length === 0) return null;
 
   return (
-    <section aria-label={title} className="space-y-3.5">
-      <div>
-        <h2 className="font-display text-lg font-bold tracking-tight text-white">
-          {title}
-        </h2>
-        <p className="text-xs text-[#9CA3AF] mt-0.5">{subtitle}</p>
+    <section aria-label={title} className="space-y-4">
+      <div className="flex items-end justify-between gap-3 border-b border-[#332A24] pb-2.5">
+        <div>
+          <h2 className="font-display text-xl font-bold tracking-tight text-[#F5EFE6]">
+            {title}
+          </h2>
+          <p className="text-xs text-[#B5A89B] mt-0.5">{subtitle}</p>
+        </div>
+        <span className="font-mono-num text-[10px] font-medium uppercase tracking-widest text-[#B5A89B] border border-[#332A24] bg-[#1F1A17] px-2 py-0.5 rounded-[4px] shrink-0">
+          {originTag}
+        </span>
       </div>
 
       <div className="flex items-stretch gap-3.5 overflow-x-auto pb-2 no-scrollbar">
         {isLoading
           ? Array.from({ length: 6 }).map((_, i) => (
               <div key={i} className="w-36 sm:w-44 shrink-0 space-y-2.5 animate-pulse">
-                <div className="aspect-square w-full rounded-2xl bg-[#141414] border border-white/[0.05]" />
+                <div className="aspect-square w-full rounded-[6px] bg-[#1F1A17] border border-[#332A24]" />
                 <div className="space-y-1.5">
-                  <div className="h-3.5 w-4/5 rounded bg-[#181818]" />
-                  <div className="h-3 w-1/2 rounded bg-[#141414]" />
+                  <div className="h-3.5 w-4/5 rounded-[4px] bg-[#1F1A17]" />
+                  <div className="h-3 w-1/2 rounded-[4px] bg-[#1F1A17]/70" />
                 </div>
               </div>
             ))
@@ -381,9 +423,13 @@ function CuratedShelf({
                   key={track.track_id}
                   type="button"
                   onClick={() => onPlayTrack(track, tracks)}
-                  className="group w-36 sm:w-44 shrink-0 text-left space-y-2.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40 rounded-2xl"
+                  className="group w-36 sm:w-44 shrink-0 text-left space-y-2.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E05A47]/70 rounded-[6px]"
                 >
-                  <div className="relative aspect-square w-full rounded-2xl overflow-hidden bg-[#141414] border border-white/[0.06]">
+                  <div
+                    className={`relative aspect-square w-full rounded-[6px] overflow-hidden bg-[#1F1A17] border transition-colors ${
+                      active ? 'border-[#E05A47]' : 'border-[#332A24] group-hover:border-[#E05A47]/60'
+                    }`}
+                  >
                     <ArtworkImage
                       src={track.artwork_url}
                       alt={`${track.title} cover`}
@@ -391,28 +437,28 @@ function CuratedShelf({
                       iconSize={28}
                     />
                     <span
-                      className={`absolute bottom-2.5 right-2.5 w-9 h-9 rounded-full bg-white text-black shadow-lg flex items-center justify-center transition-all duration-200 ${
+                      className={`absolute bottom-2 right-2 w-8 h-8 rounded-[4px] bg-[#E05A47] text-[#14110F] shadow-lg flex items-center justify-center transition-all duration-200 ${
                         active
                           ? 'opacity-100 translate-y-0'
                           : 'opacity-0 translate-y-1 group-hover:opacity-100 group-hover:translate-y-0'
                       }`}
                     >
                       {active && isPlaying ? (
-                        <Pause size={15} fill="currentColor" />
+                        <Pause size={14} fill="currentColor" />
                       ) : (
-                        <Play size={15} fill="currentColor" className="ml-0.5" />
+                        <Play size={14} fill="currentColor" className="ml-0.5" />
                       )}
                     </span>
                   </div>
-                  <div className="min-w-0 px-0.5">
+                  <div className="min-w-0">
                     <div
                       className={`text-[13px] font-semibold truncate ${
-                        active ? 'text-amber-300' : 'text-white'
+                        active ? 'text-[#E05A47]' : 'text-[#F5EFE6]'
                       }`}
                     >
                       {track.title}
                     </div>
-                    <div className="text-xs text-[#9CA3AF] truncate mt-0.5">
+                    <div className="text-xs text-[#B5A89B] truncate mt-0.5">
                       {track.artist}
                     </div>
                   </div>
@@ -447,8 +493,7 @@ export function HomeView({
   onAddToPlaylist,
   onRefresh,
   onOpenSettings,
-  onOpenLibrary,
-  onOpenReplay,
+  onOpenWidgets,
 }: HomeViewProps) {
   const [showAllMoods, setShowAllMoods] = useState(false);
   const [selectedMoodId, setSelectedMoodId] = useState<string | null>(null);
@@ -570,6 +615,12 @@ export function HomeView({
   const mixTracks = activeMood ? moodTracks.slice(0, 10) : tracks.slice(0, 10);
   const mixLoading = activeMood ? isLoadingMood : isLoading;
 
+  const activeQueueLabel = activeMood
+    ? `${activeMood.label} Queue`
+    : selectedGenre === 'All'
+      ? 'OPM Queue'
+      : `${selectedGenre} Queue`;
+
   const handleFeaturedPrimaryAction = () => {
     if (!featuredTrack) return;
     if (featuredIsActive) {
@@ -583,125 +634,160 @@ export function HomeView({
   };
 
   return (
-    <div className="px-4 sm:px-8 pt-5 pb-12 max-w-6xl mx-auto space-y-7">
-      {/* ReChord Aesthetic Dark Header: Monogram + Profile Icon */}
-      <header className="flex items-center justify-between gap-4">
-        <div className="flex items-center gap-3 min-w-0">
-          <div className="w-9 h-9 rounded-full bg-[#1A1A1A] border border-white/[0.1] flex items-center justify-center shrink-0">
-            <span className="font-display text-sm font-bold tracking-tight text-white">M</span>
+    <div className="px-4 sm:px-8 pt-6 pb-14 max-w-6xl mx-auto space-y-8">
+      {/* Editorial Pinoy Header */}
+      <header className="space-y-4">
+        <div className="flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-[6px] bg-[#1F1A17] border border-[#332A24] flex items-center justify-center overflow-hidden shrink-0">
+              <img
+                src={appIcon}
+                alt="MusickaPH logo"
+                className="w-full h-full object-contain scale-[1.28]"
+              />
+            </div>
+            <div className="min-w-0">
+              <h1 className="font-display text-2xl sm:text-3xl font-extrabold tracking-tight text-[#F5EFE6] leading-none truncate">
+                MusickaPH
+              </h1>
+              <p className="text-[11px] uppercase tracking-[0.14em] text-[#B5A89B] mt-1">
+                Pinoy Sound Archive
+              </p>
+            </div>
           </div>
-          <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-white truncate">
-            Home
-          </h1>
+
+          <div className="flex items-center gap-2 shrink-0">
+            <div className="hidden sm:flex items-center gap-2">
+              <PWAInstallButton compact />
+              <AndroidApkDownloadButton compact />
+            </div>
+            {onOpenWidgets && (
+              <button
+                type="button"
+                onClick={onOpenWidgets}
+                title="Home Screen Widgets"
+                aria-label="Open Home Screen Widgets"
+                className="h-9 px-2.5 sm:px-3 rounded-[6px] bg-[#1F1A17] hover:bg-[#2A231F] border border-[#332A24] hover:border-[#E05A47]/50 text-[#F5EFE6] text-xs font-semibold flex items-center gap-1.5 transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E05A47]/60"
+              >
+                <LayoutGrid size={14} className="text-[#E05A47]" />
+                <span className="hidden sm:inline">Widgets</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onRefresh}
+              title="Refresh feed"
+              aria-label="Refresh discovery feed"
+              className="w-9 h-9 rounded-[6px] bg-[#1F1A17] hover:bg-[#2A231F] border border-[#332A24] text-[#B5A89B] hover:text-[#F5EFE6] flex items-center justify-center transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E05A47]/60"
+            >
+              <RefreshCw size={15} className={isLoading ? 'animate-spin' : ''} />
+            </button>
+
+            <button
+              type="button"
+              onClick={onOpenSettings}
+              aria-label="Profile and settings"
+              title="Profile & Settings"
+              className="w-9 h-9 rounded-[6px] bg-[#1F1A17] hover:bg-[#2A231F] border border-[#332A24] text-[#F5EFE6] flex items-center justify-center transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E05A47]/60"
+            >
+              <User size={15} />
+            </button>
+          </div>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
-          <div className="hidden sm:flex items-center gap-2">
-            <PWAInstallButton compact />
-            <AndroidApkDownloadButton compact />
-          </div>
-          <button
-            type="button"
-            onClick={onRefresh}
-            title="Refresh feed"
-            aria-label="Refresh discovery feed"
-            className="w-10 h-10 rounded-full bg-[#1A1A1A] hover:bg-[#242424] border border-white/[0.08] text-[#9CA3AF] hover:text-white flex items-center justify-center transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
-          >
-            <RefreshCw size={15} className={isLoading ? 'animate-spin' : ''} />
-          </button>
+        {/* Mobile quick install row (web/non-APK sessions) */}
+        <div className="flex sm:hidden flex-wrap items-center gap-2 empty:hidden">
+          <PWAInstallButton compact />
+          <AndroidApkDownloadButton compact />
+        </div>
 
-          <button
-            type="button"
-            onClick={onOpenSettings}
-            aria-label="Profile and settings"
-            title="Profile & Settings"
-            className="w-10 h-10 rounded-full bg-[#1A1A1A] hover:bg-[#242424] border border-white/[0.08] text-white flex items-center justify-center transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
-          >
-            <User size={16} />
-          </button>
+        {/* Compact Live Status Strip */}
+        <div className="flex items-center justify-between gap-3 border-y border-[#332A24] py-2 text-xs">
+          <div className="flex items-center gap-2 min-w-0">
+            <Disc3
+              size={14}
+              className={`shrink-0 ${currentTrack && isPlaying ? 'text-[#E05A47]' : 'text-[#B5A89B]'}`}
+            />
+            {currentTrack ? (
+              <span className="truncate text-[#F5EFE6] font-medium">
+                <span className="text-[#E05A47] uppercase tracking-wider font-mono-num text-[10px] mr-2">
+                  {isPlaying ? 'Playing' : 'Paused'}
+                </span>
+                {currentTrack.title}
+                <span className="text-[#B5A89B] font-normal"> — {currentTrack.artist}</span>
+              </span>
+            ) : (
+              <span className="truncate text-[#F5EFE6] font-medium">
+                Naka-ready
+                <span className="text-[#B5A89B] mx-1.5" aria-hidden="true">·</span>
+                <span className="text-[#B5A89B] font-normal">{activeQueueLabel}</span>
+              </span>
+            )}
+          </div>
+
+          <div className="flex items-center gap-3 shrink-0 font-mono-num text-[11px] text-[#B5A89B]">
+            {!isLiveSource && <span className="text-[#E05A47]">Offline</span>}
+            {mixTracks.length > 0 && (
+              <span>{mixTracks.length} tracks</span>
+            )}
+          </div>
         </div>
       </header>
 
-      {/* Mobile quick install row (web/non-APK sessions) */}
-      <div className="flex sm:hidden flex-wrap items-center gap-2 empty:hidden">
-        <PWAInstallButton compact />
-        <AndroidApkDownloadButton compact />
-      </div>
-
-      {/* REPLAY '26 Pill Badge Row */}
-      <div className="flex items-center justify-between gap-3">
-        <button
-          type="button"
-          onClick={() => (onOpenReplay ? onOpenReplay() : onOpenLibrary())}
-          className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-gradient-to-r from-[#2A1F10] via-[#1C1C1C] to-[#1A1A1A] hover:from-[#362814] hover:to-[#242424] border border-amber-500/25 text-xs font-semibold tracking-wider text-amber-200 transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/50"
-        >
-          <Sparkles size={13} className="text-amber-400" />
-          <span>REPLAY &apos;26</span>
-          {listeningStats.totalSecondsListened > 0 && (
-            <>
-              <span aria-hidden="true" className="text-amber-500/50">·</span>
-              <span className="font-mono-num text-white/90 tracking-normal">
-                {Math.max(1, Math.round(listeningStats.totalSecondsListened / 60))} min
-              </span>
-            </>
-          )}
-        </button>
-
-        {!isLiveSource && (
-          <span className="text-xs text-[#9CA3AF]">Offline mode</span>
-        )}
-      </div>
-
-      {/* Large Horizontal Featured Card (Continue Listening / Top Pick) */}
+      {/* Featured Editorial Hero Card */}
       {isLoading && !featuredTrack ? (
         <div
           aria-label="Loading Featured Track"
-          className="rounded-3xl bg-[#121212] border border-white/[0.07] p-5 sm:p-6 flex items-center gap-5 animate-pulse"
+          className="rounded-[6px] bg-[#1F1A17] border border-[#332A24] p-5 sm:p-6 flex items-center gap-5 animate-pulse"
         >
-          <div className="w-24 h-24 sm:w-32 sm:h-32 rounded-2xl bg-[#1A1A1A] shrink-0" />
+          <div className="w-28 h-28 sm:w-36 sm:h-36 rounded-[6px] bg-[#2A231F] shrink-0" />
           <div className="flex-1 space-y-3">
-            <div className="h-3 w-32 rounded bg-[#1A1A1A]" />
-            <div className="h-7 w-2/3 rounded bg-[#1A1A1A]" />
-            <div className="h-4 w-40 rounded bg-[#1A1A1A]" />
-            <div className="h-9 w-28 rounded-full bg-[#1A1A1A] mt-2" />
+            <div className="h-3 w-28 rounded-[4px] bg-[#2A231F]" />
+            <div className="h-8 w-2/3 rounded-[4px] bg-[#2A231F]" />
+            <div className="h-4 w-44 rounded-[4px] bg-[#2A231F]" />
+            <div className="h-9 w-28 rounded-[6px] bg-[#2A231F] mt-2" />
           </div>
         </div>
       ) : featuredTrack ? (
         <section
           aria-label={isResumeMode ? 'Continue Listening' : 'Featured Release'}
-          className="relative overflow-hidden rounded-3xl border border-white/[0.08] p-5 sm:p-6"
+          className="relative overflow-hidden rounded-[6px] border border-[#332A24] p-5 sm:p-7"
           style={{
-            backgroundImage:
-              'linear-gradient(135deg, #1E170F 0%, #141414 48%, #0F1216 100%)',
+            backgroundImage: 'linear-gradient(125deg, #271E1A 0%, #1F1A17 58%, #1A1513 100%)',
           }}
         >
           <div className="flex flex-col sm:flex-row sm:items-center gap-5 sm:gap-7">
             <ArtworkImage
               src={featuredTrack.artwork_url}
               alt={`${featuredTrack.title} cover`}
-              className="w-28 h-28 sm:w-36 sm:h-36 rounded-2xl shadow-[0_16px_40px_rgba(0,0,0,0.65)] border border-white/[0.08]"
+              className="w-28 h-28 sm:w-40 sm:h-40 rounded-[6px] shadow-[0_14px_34px_rgba(0,0,0,0.55)] border border-[#332A24] shrink-0"
               iconSize={36}
             />
 
-            <div className="min-w-0 flex-1 space-y-2.5">
-              <div className="text-xs font-medium text-amber-300/90">
-                {isResumeMode ? 'Continue Listening' : 'Top Pick'}
+            <div className="min-w-0 flex-1 space-y-3">
+              <div className="flex items-center flex-wrap gap-2 text-[11px]">
+                <span className="font-mono-num uppercase tracking-widest font-semibold text-[#E05A47]">
+                  {isResumeMode ? 'Continue Listening' : 'Featured Cut'}
+                </span>
+                <span aria-hidden="true" className="text-[#332A24]">|</span>
+                <span className="font-mono-num uppercase tracking-wider text-[10px] text-[#F5EFE6] border border-[#332A24] bg-[#14110F] px-1.5 py-0.5 rounded-[4px]">
+                  {getCompactOriginTag(featuredTrack, selectedGenre)}
+                </span>
                 {resumeRecord &&
                   resumeRecord.track.track_id === featuredTrack.track_id &&
                   resumeRecord.playCount > 0 && (
-                    <span className="text-[#9CA3AF] font-normal">
-                      {' '}· <span className="font-mono-num">{resumeRecord.playCount}</span>{' '}
-                      {resumeRecord.playCount === 1 ? 'play' : 'plays'}
+                    <span className="text-[#B5A89B] font-mono-num">
+                      {resumeRecord.playCount} {resumeRecord.playCount === 1 ? 'play' : 'plays'}
                     </span>
                   )}
               </div>
 
-              <h2 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-white text-balance line-clamp-2">
+              <h2 className="font-display text-2xl sm:text-4xl font-extrabold tracking-tight text-[#F5EFE6] leading-[1.08] text-balance line-clamp-2">
                 {featuredTrack.title}
               </h2>
 
-              <div className="flex items-center flex-wrap gap-x-2 gap-y-1 text-sm text-[#9CA3AF]">
-                <span className="text-white/90 font-medium">{featuredTrack.artist}</span>
+              <div className="flex items-center flex-wrap gap-x-2 gap-y-1 text-sm text-[#B5A89B]">
+                <span className="text-[#F5EFE6] font-medium">{featuredTrack.artist}</span>
                 {featuredTrack.duration > 0 && (
                   <>
                     <span aria-hidden="true">·</span>
@@ -710,11 +796,11 @@ export function HomeView({
                 )}
               </div>
 
-              <div className="flex items-center gap-2.5 pt-2">
+              <div className="flex items-center gap-2.5 pt-1.5">
                 <button
                   type="button"
                   onClick={handleFeaturedPrimaryAction}
-                  className="px-5 py-2 rounded-full bg-white hover:bg-zinc-200 text-[#000000] text-sm font-semibold flex items-center gap-2 transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/50"
+                  className="px-5 py-2.5 rounded-[6px] bg-[#E05A47] hover:bg-[#EA6B58] text-[#14110F] text-sm font-bold flex items-center gap-2 transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F5EFE6]/70"
                 >
                   {featuredIsActive && isPlaying ? (
                     <>
@@ -724,7 +810,7 @@ export function HomeView({
                   ) : (
                     <>
                       <Play size={15} fill="currentColor" />
-                      <span>{isResumeMode ? 'Resume' : 'Play'}</span>
+                      <span>{isResumeMode ? 'Resume' : 'Play now'}</span>
                     </>
                   )}
                 </button>
@@ -733,10 +819,10 @@ export function HomeView({
                   type="button"
                   onClick={() => onToggleLike(featuredTrack)}
                   aria-label={isTrackLiked(featuredTrack.track_id) ? 'Unlike track' : 'Like track'}
-                  className={`w-10 h-10 rounded-full bg-[#1A1A1A] hover:bg-[#252525] border border-white/[0.08] flex items-center justify-center transition-colors shrink-0 ${
+                  className={`w-10 h-10 rounded-[6px] bg-[#14110F] hover:bg-[#2A231F] border border-[#332A24] flex items-center justify-center transition-colors shrink-0 ${
                     isTrackLiked(featuredTrack.track_id)
-                      ? 'text-amber-400'
-                      : 'text-[#9CA3AF] hover:text-white'
+                      ? 'text-[#E05A47] border-[#E05A47]/50'
+                      : 'text-[#B5A89B] hover:text-[#F5EFE6]'
                   }`}
                 >
                   <Heart
@@ -759,18 +845,18 @@ export function HomeView({
           </div>
         </section>
       ) : (
-        <div className="rounded-3xl bg-[#121212] border border-white/[0.07] p-8 text-center space-y-3">
-          <p className="text-sm font-medium text-white">
+        <div className="rounded-[6px] bg-[#1F1A17] border border-[#332A24] p-8 text-center space-y-3">
+          <p className="text-sm font-semibold text-[#F5EFE6]">
             Could not fetch live {selectedGenre} tracks right now
           </p>
-          <p className="text-xs text-[#9CA3AF]">
+          <p className="text-xs text-[#B5A89B]">
             External discovery mirrors may be busy. Retry or switch to All genres.
           </p>
           <div className="flex items-center justify-center gap-2.5 pt-1">
             <button
               type="button"
               onClick={onRefresh}
-              className="px-4 py-2 rounded-full bg-white text-black text-xs font-semibold transition-colors hover:bg-zinc-200"
+              className="px-4 py-2 rounded-[6px] bg-[#E05A47] text-[#14110F] text-xs font-bold transition-colors hover:bg-[#EA6B58]"
             >
               Retry
             </button>
@@ -778,7 +864,7 @@ export function HomeView({
               <button
                 type="button"
                 onClick={() => onSelectGenre('All')}
-                className="px-4 py-2 rounded-full bg-[#1A1A1A] hover:bg-[#242424] border border-white/[0.08] text-white text-xs font-medium transition-colors"
+                className="px-4 py-2 rounded-[6px] bg-[#14110F] hover:bg-[#2A231F] border border-[#332A24] text-[#F5EFE6] text-xs font-medium transition-colors"
               >
                 All Genres
               </button>
@@ -787,57 +873,57 @@ export function HomeView({
         </div>
       )}
 
-      {/* Quick Actions: Explore & Radio Rows */}
-      <section aria-label="Quick Actions" className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+      {/* Quick Actions: Explore & Radio */}
+      <section aria-label="Quick Actions" className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <button
           type="button"
           onClick={() => {
             setSelectedMoodId(null);
             exploreSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
           }}
-          className="group flex items-center gap-3.5 px-4 py-3.5 rounded-2xl bg-[#121212] hover:bg-[#181818] border border-white/[0.07] text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
+          className="group flex items-center gap-3.5 px-4 py-3.5 rounded-[6px] bg-[#1F1A17] hover:bg-[#28211D] border border-[#332A24] hover:border-[#E05A47]/40 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E05A47]/60"
         >
-          <div className="w-10 h-10 rounded-full bg-[#1A1A1A] border border-white/[0.08] flex items-center justify-center text-white shrink-0">
-            <Compass size={19} strokeWidth={2.2} />
+          <div className="w-10 h-10 rounded-[6px] bg-[#14110F] border border-[#332A24] flex items-center justify-center text-[#F5EFE6] shrink-0">
+            <Compass size={18} strokeWidth={2.1} />
           </div>
           <div className="min-w-0 flex-1">
-            <div className="text-sm font-semibold text-white">Explore</div>
-            <div className="text-xs text-[#9CA3AF] truncate">
-              Genres, moods &amp; official singles
+            <div className="font-display text-sm font-bold text-[#F5EFE6]">Explore</div>
+            <div className="text-xs text-[#B5A89B] truncate">
+              Genres, moods &amp; OPM singles
             </div>
           </div>
-          <ChevronRight size={17} className="text-[#9CA3AF] group-hover:text-white shrink-0" />
+          <ChevronRight size={17} className="text-[#B5A89B] group-hover:text-[#F5EFE6] shrink-0" />
         </button>
 
         <button
           type="button"
           onClick={handleRadioQuickAction}
           disabled={tracks.length === 0 && moodTracks.length === 0}
-          className="group flex items-center gap-3.5 px-4 py-3.5 rounded-2xl bg-[#121212] hover:bg-[#181818] disabled:opacity-45 border border-white/[0.07] text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
+          className="group flex items-center gap-3.5 px-4 py-3.5 rounded-[6px] bg-[#1F1A17] hover:bg-[#28211D] disabled:opacity-45 border border-[#332A24] hover:border-[#E05A47]/40 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E05A47]/60"
         >
-          <div className="w-10 h-10 rounded-full bg-[#1A1A1A] border border-white/[0.08] flex items-center justify-center text-amber-300 shrink-0">
-            <Radio size={19} strokeWidth={2.2} />
+          <div className="w-10 h-10 rounded-[6px] bg-[#14110F] border border-[#332A24] flex items-center justify-center text-[#E05A47] shrink-0">
+            <Radio size={18} strokeWidth={2.1} />
           </div>
           <div className="min-w-0 flex-1">
-            <div className="text-sm font-semibold text-white">Radio</div>
-            <div className="text-xs text-[#9CA3AF] truncate">
+            <div className="font-display text-sm font-bold text-[#F5EFE6]">Radio</div>
+            <div className="text-xs text-[#B5A89B] truncate">
               Instant shuffle from {activeMood ? activeMood.label : selectedGenre}
             </div>
           </div>
-          <ChevronRight size={17} className="text-[#9CA3AF] group-hover:text-white shrink-0" />
+          <ChevronRight size={17} className="text-[#B5A89B] group-hover:text-[#F5EFE6] shrink-0" />
         </button>
       </section>
 
-      {/* Find Your Mood Horizontal Card Strip with Show All Toggle */}
+      {/* Find Your Mood Editorial Cards */}
       <section aria-label="Find Your Mood" className="space-y-3.5">
-        <div className="flex items-center justify-between gap-3">
-          <h2 className="font-display text-lg font-bold tracking-tight text-white">
+        <div className="flex items-end justify-between gap-3 border-b border-[#332A24] pb-2.5">
+          <h2 className="font-display text-xl font-bold tracking-tight text-[#F5EFE6]">
             Find Your Mood
           </h2>
           <button
             type="button"
             onClick={() => setShowAllMoods((prev) => !prev)}
-            className="text-xs font-medium text-[#9CA3AF] hover:text-white transition-colors whitespace-nowrap shrink-0"
+            className="text-xs font-medium text-[#B5A89B] hover:text-[#F5EFE6] transition-colors whitespace-nowrap shrink-0"
           >
             {showAllMoods ? 'Show less' : 'Show all'}
           </button>
@@ -858,29 +944,34 @@ export function HomeView({
                 key={mood.id}
                 type="button"
                 onClick={() => void handleSelectMood(mood)}
-                style={{ backgroundImage: mood.gradient }}
-                className={`group rounded-2xl border p-4 text-left flex flex-col justify-between gap-4 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40 ${
-                  showAllMoods ? 'min-h-[104px]' : 'w-[144px] sm:w-[162px] shrink-0 min-h-[106px]'
+                style={{ backgroundImage: mood.surface }}
+                className={`group rounded-[6px] border p-4 text-left flex flex-col justify-between gap-4 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E05A47]/70 ${
+                  showAllMoods ? 'min-h-[108px]' : 'w-[148px] sm:w-[168px] shrink-0 min-h-[110px]'
                 } ${
                   active
-                    ? 'border-amber-300/60 ring-1 ring-amber-300/30'
-                    : 'border-white/[0.08] hover:border-white/[0.2]'
+                    ? 'border-[#E05A47]'
+                    : 'border-[#332A24] hover:border-[#B5A89B]/40'
                 }`}
               >
-                <div
-                  className={`w-9 h-9 rounded-xl flex items-center justify-center border ${
-                    active
-                      ? 'bg-white text-black border-white'
-                      : 'bg-white/[0.08] text-white border-white/[0.08]'
-                  }`}
-                >
-                  <Icon size={18} strokeWidth={2.4} />
+                <div className="flex items-center justify-between gap-2 w-full">
+                  <div
+                    className={`w-8 h-8 rounded-[4px] flex items-center justify-center border ${
+                      active
+                        ? 'bg-[#E05A47] text-[#14110F] border-[#E05A47]'
+                        : 'bg-[#14110F] text-[#F5EFE6] border-[#332A24]'
+                    }`}
+                  >
+                    <Icon size={16} strokeWidth={2.2} />
+                  </div>
+                  <span className="font-mono-num text-[10px] uppercase tracking-wider text-[#B5A89B]">
+                    {mood.tag}
+                  </span>
                 </div>
                 <div className="min-w-0">
-                  <div className="text-sm font-semibold text-white truncate">
+                  <div className="font-display text-sm font-bold text-[#F5EFE6] truncate">
                     {mood.label}
                   </div>
-                  <div className="text-[11px] text-[#9CA3AF] truncate mt-0.5">
+                  <div className="text-[11px] text-[#B5A89B] truncate mt-0.5">
                     {mood.subtitle}
                   </div>
                 </div>
@@ -890,16 +981,16 @@ export function HomeView({
         </div>
       </section>
 
-      {/* Genre Pills + Compact 2-Column / Multi-Row Song Mixes Grid */}
+      {/* Genre Tabs + Song Mixes Shelf */}
       <section ref={exploreSectionRef} aria-label="Song mixes" className="space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+        <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-2 border-b border-[#332A24] pb-2.5">
           <div>
-            <h2 className="font-display text-lg font-bold tracking-tight text-white">
+            <h2 className="font-display text-xl font-bold tracking-tight text-[#F5EFE6]">
               {activeMood ? `${activeMood.label} mixes` : 'Song mixes'}
             </h2>
-            <p className="text-xs text-[#9CA3AF] mt-0.5">
+            <p className="text-xs text-[#B5A89B] mt-0.5">
               {activeMood
-                ? `Official singles curated for ${activeMood.label.toLowerCase()}`
+                ? `Curated singles for ${activeMood.label.toLowerCase()}`
                 : 'Handpicked official singles ready to play'}
             </p>
           </div>
@@ -910,19 +1001,19 @@ export function HomeView({
                 setSelectedMoodId(null);
                 setMoodTracks([]);
               }}
-              className="self-start sm:self-auto px-3 py-1 rounded-full bg-[#1A1A1A] hover:bg-[#242424] border border-white/[0.08] text-xs font-medium text-[#9CA3AF] hover:text-white transition-colors"
+              className="self-start sm:self-auto px-3 py-1 rounded-[6px] bg-[#1F1A17] hover:bg-[#2A231F] border border-[#332A24] text-xs font-medium text-[#B5A89B] hover:text-[#F5EFE6] transition-colors"
             >
               Reset mood
             </button>
           )}
         </div>
 
-        {/* Genre Filter Pills */}
+        {/* Sharp Editorial Genre Filter Tabs */}
         {!activeMood && (
           <div
             role="tablist"
             aria-label="Filter mixes by genre"
-            className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar"
+            className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar"
           >
             {DISCOVERY_GENRES.map((genre) => {
               const active = selectedGenre === genre;
@@ -933,10 +1024,10 @@ export function HomeView({
                   aria-selected={active}
                   type="button"
                   onClick={() => onSelectGenre(genre)}
-                  className={`px-4 py-1.5 rounded-full text-xs font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40 ${
+                  className={`px-3.5 py-1.5 rounded-[6px] text-xs font-semibold transition-colors whitespace-nowrap shrink-0 border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E05A47]/70 ${
                     active
-                      ? 'bg-white text-[#000000]'
-                      : 'bg-[#1A1A1A] text-[#9CA3AF] hover:bg-[#242424] hover:text-white border border-white/[0.06]'
+                      ? 'bg-[#F5EFE6] text-[#14110F] border-[#F5EFE6]'
+                      : 'bg-[#1F1A17] text-[#B5A89B] hover:bg-[#2A231F] hover:text-[#F5EFE6] border-[#332A24]'
                   }`}
                 >
                   {genre}
@@ -946,18 +1037,18 @@ export function HomeView({
           </div>
         )}
 
-        {/* Compact 2-Column / Multi-Row Mix Cards with 3-Dot Menu */}
+        {/* Compact 2-Column Editorial Mix Rows */}
         {mixLoading ? (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
             {Array.from({ length: 8 }).map((_, i) => (
               <div
                 key={i}
-                className="flex items-center gap-3 rounded-2xl bg-[#121212] border border-white/[0.06] p-2.5 animate-pulse"
+                className="flex items-center gap-3 rounded-[6px] bg-[#1F1A17] border border-[#332A24] p-2.5 animate-pulse"
               >
-                <div className="w-14 h-14 rounded-xl bg-[#1A1A1A] shrink-0" />
+                <div className="w-14 h-14 rounded-[4px] bg-[#2A231F] shrink-0" />
                 <div className="flex-1 min-w-0 space-y-2">
-                  <div className="h-3.5 w-3/4 rounded bg-[#1A1A1A]" />
-                  <div className="h-3 w-1/2 rounded bg-[#1A1A1A]" />
+                  <div className="h-3.5 w-3/4 rounded-[4px] bg-[#2A231F]" />
+                  <div className="h-3 w-1/2 rounded-[4px] bg-[#2A231F]/70" />
                 </div>
               </div>
             ))}
@@ -967,49 +1058,54 @@ export function HomeView({
             {mixTracks.map((track) => {
               const active = currentTrackId === track.track_id;
               const playList = activeMood ? moodTracks : tracks;
+              const tag = getCompactOriginTag(track, activeMood?.tag || selectedGenre);
               return (
                 <div
                   key={track.track_id}
-                  className={`group flex items-center gap-3 rounded-2xl border p-2.5 transition-colors ${
+                  className={`group flex items-center gap-3 rounded-[6px] border p-2.5 transition-colors ${
                     active
-                      ? 'bg-[#1A1A1A] border-white/[0.14]'
-                      : 'bg-[#121212] hover:bg-[#181818] border-white/[0.05]'
+                      ? 'bg-[#261E1A] border-[#E05A47]'
+                      : 'bg-[#1F1A17] hover:bg-[#26201C] border-[#332A24]'
                   }`}
                 >
                   <button
                     type="button"
                     onClick={() => onPlayTrack(track, playList)}
-                    className="flex items-center gap-3 flex-1 min-w-0 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40 rounded-xl"
+                    className="flex items-center gap-3 flex-1 min-w-0 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E05A47]/60 rounded-[4px]"
                   >
                     <div className="relative shrink-0">
                       <ArtworkImage
                         src={track.artwork_url}
                         alt={`${track.title} cover`}
-                        className="w-14 h-14 rounded-xl"
+                        className="w-14 h-14 rounded-[4px] border border-[#332A24]"
                         iconSize={20}
                       />
                       <span
-                        className={`absolute inset-0 rounded-xl bg-black/55 flex items-center justify-center text-white transition-opacity ${
+                        className={`absolute inset-0 rounded-[4px] bg-[#14110F]/65 flex items-center justify-center text-[#F5EFE6] transition-opacity ${
                           active ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
                         }`}
                       >
                         {active && isPlaying ? (
-                          <Pause size={17} fill="currentColor" />
+                          <Pause size={17} fill="currentColor" className="text-[#E05A47]" />
                         ) : (
-                          <Play size={17} fill="currentColor" className="ml-0.5" />
+                          <Play size={17} fill="currentColor" className="ml-0.5 text-[#E05A47]" />
                         )}
                       </span>
                     </div>
                     <div className="min-w-0 flex-1">
                       <div
                         className={`text-sm font-semibold truncate ${
-                          active ? 'text-amber-300' : 'text-white'
+                          active ? 'text-[#E05A47]' : 'text-[#F5EFE6]'
                         }`}
                       >
                         {track.title}
                       </div>
-                      <div className="text-xs text-[#9CA3AF] truncate mt-0.5">
-                        {track.artist}
+                      <div className="flex items-center gap-1.5 text-xs text-[#B5A89B] mt-0.5 min-w-0">
+                        <span className="truncate">{track.artist}</span>
+                        <span aria-hidden="true" className="text-[#332A24]">·</span>
+                        <span className="shrink-0 font-mono-num text-[10px] uppercase tracking-wider text-[#F5EFE6]/80">
+                          {tag}
+                        </span>
                       </div>
                     </div>
                   </button>
@@ -1034,17 +1130,18 @@ export function HomeView({
             })}
           </div>
         ) : (
-          <div className="rounded-2xl bg-[#121212] border border-white/[0.06] py-10 text-center text-xs text-[#9CA3AF]">
+          <div className="rounded-[6px] bg-[#1F1A17] border border-[#332A24] py-10 text-center text-xs text-[#B5A89B]">
             No tracks loaded for this selection yet.
           </div>
         )}
       </section>
 
-      {/* Seasonal & Curated Horizontal Shelves */}
+      {/* Curated Horizontal Editorial Shelves */}
       <CuratedShelf
-        title="Christmas Hits"
-        subtitle="Classic & modern holiday favorites"
-        tracks={christmasTracks}
+        title="OPM Essentials"
+        subtitle="Essential Original Pilipino Music singles"
+        originTag="OPM"
+        tracks={opmShelfTracks}
         isLoading={isLoadingShelves}
         currentTrackId={currentTrackId}
         isPlaying={isPlaying}
@@ -1052,9 +1149,10 @@ export function HomeView({
       />
 
       <CuratedShelf
-        title="OPM Essentials"
-        subtitle="Essential Original Pilipino Music singles"
-        tracks={opmShelfTracks}
+        title="Christmas Hits"
+        subtitle="Classic & modern holiday favorites"
+        originTag="Holiday"
+        tracks={christmasTracks}
         isLoading={isLoadingShelves}
         currentTrackId={currentTrackId}
         isPlaying={isPlaying}
@@ -1064,11 +1162,11 @@ export function HomeView({
       {/* Made For You — Daily Mixes from Listening History */}
       {(listeningStats.topGenres?.length || listeningStats.topArtists?.length) ? (
         <section aria-label="Made For You" className="space-y-3.5">
-          <div>
-            <h2 className="font-display text-lg font-bold tracking-tight text-white">
+          <div className="border-b border-[#332A24] pb-2.5">
+            <h2 className="font-display text-xl font-bold tracking-tight text-[#F5EFE6]">
               Made For You
             </h2>
-            <p className="text-xs text-[#9CA3AF] mt-0.5">
+            <p className="text-xs text-[#B5A89B] mt-0.5">
               Daily mixes shaped by your listening history
             </p>
           </div>
@@ -1078,21 +1176,23 @@ export function HomeView({
                 id: `mix_genre_${g.genre}`,
                 title: `${g.genre} Mix`,
                 subtitle: `${g.playCount} plays`,
+                tag: g.genre,
                 query: `${g.genre} hits`,
-                gradient:
+                surface:
                   i === 0
-                    ? 'linear-gradient(135deg, #2B1F11 0%, #141414 100%)'
-                    : 'linear-gradient(135deg, #162126 0%, #121212 100%)',
+                    ? 'linear-gradient(145deg, #2C1D17 0%, #1F1A17 100%)'
+                    : 'linear-gradient(145deg, #25211A 0%, #1F1A17 100%)',
               })) || []),
               ...(listeningStats.topArtists?.slice(0, 2).map((a, i) => ({
                 id: `mix_artist_${a.artist}`,
                 title: `${a.artist} Radio`,
                 subtitle: `${a.playCount} plays`,
+                tag: 'Artist',
                 query: a.artist,
-                gradient:
+                surface:
                   i === 0
-                    ? 'linear-gradient(135deg, #1D1824 0%, #121212 100%)'
-                    : 'linear-gradient(135deg, #182119 0%, #121212 100%)',
+                    ? 'linear-gradient(145deg, #241C1B 0%, #1F1A17 100%)'
+                    : 'linear-gradient(145deg, #211F19 0%, #1F1A17 100%)',
               })) || []),
             ]
               .slice(0, 4)
@@ -1100,7 +1200,7 @@ export function HomeView({
                 <button
                   key={mix.id}
                   type="button"
-                  style={{ backgroundImage: mix.gradient }}
+                  style={{ backgroundImage: mix.surface }}
                   onClick={() => {
                     void musicSource
                       .searchTracks(mix.query, 12)
@@ -1109,14 +1209,23 @@ export function HomeView({
                       })
                       .catch(() => {});
                   }}
-                  className="group rounded-2xl border border-white/[0.08] hover:border-amber-300/40 p-4 text-left flex flex-col justify-between gap-5 transition-colors"
+                  className="group rounded-[6px] border border-[#332A24] hover:border-[#E05A47]/70 p-4 text-left flex flex-col justify-between gap-5 transition-colors"
                 >
-                  <div className="w-9 h-9 rounded-full bg-white text-black flex items-center justify-center group-hover:scale-105 transition-transform">
-                    <Play size={15} fill="currentColor" className="ml-0.5" />
+                  <div className="flex items-center justify-between w-full">
+                    <div className="w-8 h-8 rounded-[4px] bg-[#E05A47] text-[#14110F] flex items-center justify-center">
+                      <Play size={14} fill="currentColor" className="ml-0.5" />
+                    </div>
+                    <span className="font-mono-num text-[10px] uppercase tracking-wider text-[#B5A89B]">
+                      {mix.tag}
+                    </span>
                   </div>
                   <div className="min-w-0">
-                    <div className="text-sm font-bold text-white truncate">{mix.title}</div>
-                    <div className="text-[11px] text-[#9CA3AF] mt-0.5">{mix.subtitle}</div>
+                    <div className="font-display text-sm font-bold text-[#F5EFE6] truncate">
+                      {mix.title}
+                    </div>
+                    <div className="text-[11px] font-mono-num text-[#B5A89B] mt-0.5">
+                      {mix.subtitle}
+                    </div>
                   </div>
                 </button>
               ))}
@@ -1124,16 +1233,19 @@ export function HomeView({
         </section>
       ) : null}
 
-      {/* Subtle Social Footer */}
-      <footer className="pt-4 border-t border-white/[0.06] flex items-center justify-center">
+      {/* Editorial Footer */}
+      <footer className="pt-5 border-t border-[#332A24] flex flex-wrap items-center justify-between gap-3">
+        <span className="text-[11px] uppercase tracking-[0.12em] text-[#B5A89B]">
+          MusickaPH · Crafted for Pinoy listeners
+        </span>
         <a
           href="https://www.instagram.com/musickaph/"
           target="_blank"
           rel="noopener noreferrer"
           aria-label="Follow @musikaph on Instagram"
-          className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#121212] hover:bg-[#1A1A1A] border border-white/[0.07] text-xs font-medium text-[#9CA3AF] hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300/50"
+          className="inline-flex items-center gap-2 px-3 py-1.5 rounded-[6px] bg-[#1F1A17] hover:bg-[#2A231F] border border-[#332A24] text-xs font-medium text-[#B5A89B] hover:text-[#F5EFE6] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E05A47]/60"
         >
-          <Instagram size={14} className="text-amber-300" />
+          <Instagram size={13} className="text-[#E05A47]" />
           <span>@musikaph</span>
         </a>
       </footer>

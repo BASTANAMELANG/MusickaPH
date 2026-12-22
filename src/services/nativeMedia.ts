@@ -10,6 +10,20 @@ export interface NativeMediaPlaybackPayload {
   isPlaying: boolean;
 }
 
+export interface NativeWidgetStatePayload {
+  trackId: string;
+  title: string;
+  artist: string;
+  artworkUrl?: string;
+  duration: number;
+  position: number;
+  isPlaying: boolean;
+  lyricsPrev: string;
+  lyricsCurrent: string;
+  lyricsNext: string;
+  lyricsMode: 'synced' | 'plain' | 'none';
+}
+
 export interface NativeQueueItem {
   trackId: string;
   title: string;
@@ -41,6 +55,7 @@ export interface NativeMediaErrorEvent {
 
 interface MusickaMediaPlugin {
   updatePlayback(options: NativeMediaPlaybackPayload): Promise<void>;
+  updateWidgetState(options: NativeWidgetStatePayload): Promise<void>;
   setQueue(options: {
     tracks: NativeQueueItem[];
     startIndex: number;
@@ -83,6 +98,17 @@ export async function updateNativeMediaState(
   if (!isNativeAndroid()) return;
   try {
     await MusickaMedia.updatePlayback(payload);
+  } catch {
+    // Ignore when native plugin is unavailable
+  }
+}
+
+export async function updateNativeWidgetState(
+  payload: NativeWidgetStatePayload
+): Promise<void> {
+  if (!isNativeAndroid()) return;
+  try {
+    await MusickaMedia.updateWidgetState(payload);
   } catch {
     // Ignore when native plugin is unavailable
   }

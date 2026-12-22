@@ -3,15 +3,21 @@
 
 @layer base {
   :root {
-    --font-display: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    --font-display: 'Bricolage Grotesque', 'DM Sans', system-ui, sans-serif;
     --font-sans: 'DM Sans', system-ui, -apple-system, sans-serif;
     --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+    --bg-canvas: #14110F;
+    --bg-surface: #1F1A17;
+    --border-hairline: #332A24;
+    --accent-primary: #E05A47;
+    --text-highlight: #F5EFE6;
+    --text-muted: #B5A89B;
   }
 
   html, body {
     font-family: var(--font-sans);
-    background-color: #000000;
-    color: #FFFFFF;
+    background-color: var(--bg-canvas);
+    color: var(--text-highlight);
     letter-spacing: 0.005em;
     color-scheme: dark;
     touch-action: auto;
@@ -36,7 +42,7 @@
   display: none;
 }
 
-/* Custom subtle scrollbars for OLED dark UI */
+/* Custom subtle scrollbars for warm espresso UI */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
@@ -47,12 +53,12 @@
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.14);
-  border-radius: 9999px;
+  background: rgba(245, 239, 230, 0.14);
+  border-radius: 3px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(255, 255, 255, 0.26);
+  background: rgba(245, 239, 230, 0.26);
 }
 
 /* Range input styling for scrubbers and volume */
@@ -68,23 +74,23 @@ input[type='range'].sonora-range:focus {
 }
 
 input[type='range'].sonora-range:focus-visible {
-  outline: 2px solid rgba(251, 191, 36, 0.75);
+  outline: 2px solid rgba(224, 90, 71, 0.8);
   outline-offset: 3px;
-  border-radius: 9999px;
+  border-radius: 3px;
 }
 
 input[type='range'].sonora-range::-webkit-slider-runnable-track {
-  height: 4px;
-  border-radius: 9999px;
+  height: 3px;
+  border-radius: 2px;
 }
 
 input[type='range'].sonora-range::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
-  height: 12px;
-  width: 12px;
-  border-radius: 9999px;
-  background: #ffffff;
+  height: 11px;
+  width: 11px;
+  border-radius: 2px;
+  background: #F5EFE6;
   margin-top: -4px;
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.65);
   transition: transform 150ms cubic-bezier(0.16, 1, 0.3, 1);

@@ -12,20 +12,26 @@ export default defineConfig(() => {
       tailwindcss(),
       VitePWA({
         registerType: 'autoUpdate',
-        includeAssets: ['icon.svg', 'apple-touch-icon.png'],
+        includeAssets: ['icon.png', 'icon.svg', 'apple-touch-icon.png'],
         manifest: {
           id: '/',
-          name: 'Musicka — Music Streaming & Library',
-          short_name: 'Musicka',
+          name: 'MusickaPH — Pinoy Sound Archive',
+          short_name: 'MusickaPH',
           description:
-            'Responsive OLED music streaming app with full-length playback, synced lyrics, playlists, and offline Local Music.',
-          theme_color: '#000000',
-          background_color: '#000000',
+            'Responsive Pinoy music streaming app with full-length playback, synced lyrics, playlists, and offline Local Music.',
+          theme_color: '#14110F',
+          background_color: '#14110F',
           display: 'standalone',
           orientation: 'portrait',
           start_url: '/',
           scope: '/',
           icons: [
+            {
+              src: 'icon.png',
+              sizes: '1024x1024',
+              type: 'image/png',
+              purpose: 'any',
+            },
             {
               src: 'pwa-192x192.png',
               sizes: '192x192',

@@ -121,6 +121,37 @@ public class MusickaMediaPlugin extends Plugin implements MediaPlaybackService.M
     }
 
     @PluginMethod
+    public void updateWidgetState(PluginCall call) {
+        String trackId = call.getString("trackId", "");
+        String title = call.getString("title", "MusickaPH");
+        String artist = call.getString("artist", "");
+        String artworkUrl = call.getString("artworkUrl", "");
+        double durationSec = call.getDouble("duration", 0.0);
+        double positionSec = call.getDouble("position", 0.0);
+        boolean isPlaying = Boolean.TRUE.equals(call.getBoolean("isPlaying", false));
+        String lyricsPrev = call.getString("lyricsPrev", "");
+        String lyricsCurrent = call.getString("lyricsCurrent", "");
+        String lyricsNext = call.getString("lyricsNext", "");
+        String lyricsMode = call.getString("lyricsMode", "none");
+
+        WidgetStateStore.saveFullState(
+            getContext(),
+            trackId,
+            title,
+            artist,
+            artworkUrl,
+            isPlaying,
+            Math.max(0L, Math.round(positionSec * 1000.0)),
+            Math.max(0L, Math.round(durationSec * 1000.0)),
+            lyricsPrev,
+            lyricsCurrent,
+            lyricsNext,
+            lyricsMode
+        );
+        call.resolve();
+    }
+
+    @PluginMethod
     public void setQueue(PluginCall call) {
         JSArray tracks = call.getArray("tracks");
         int startIndex = call.getInt("startIndex", 0);

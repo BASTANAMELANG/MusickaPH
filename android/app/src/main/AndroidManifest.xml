@@ -26,6 +26,36 @@
             android:exported="false"
             android:foregroundServiceType="mediaPlayback" />
 
+        <receiver
+            android:name=".MiniPlayerWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_mini_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.musickaph.app.widget.ACTION_TOGGLE" />
+                <action android:name="com.musickaph.app.widget.ACTION_NEXT" />
+                <action android:name="com.musickaph.app.widget.ACTION_PREV" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_mini_player_info" />
+        </receiver>
+
+        <receiver
+            android:name=".LyricsWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_lyrics_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.musickaph.app.widget.ACTION_TOGGLE" />
+                <action android:name="com.musickaph.app.widget.ACTION_NEXT" />
+                <action android:name="com.musickaph.app.widget.ACTION_PREV" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_lyrics_info" />
+        </receiver>
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"
