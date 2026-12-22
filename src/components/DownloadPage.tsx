@@ -432,29 +432,10 @@ export function DownloadPage({ onBackToApp }: DownloadPageProps) {
           </ol>
         </section>
 
-        {/* Verification / Copyable Release & SHA-256 */}
-        <section className="rounded-3xl bg-[#121212] border border-white/[0.07] p-5 space-y-3">
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
-            <div className="min-w-0">
-              <div className="text-[11px] font-semibold uppercase tracking-wider text-[#9CA3AF]">
-                Release Link
-              </div>
-              <div className="text-xs font-mono text-zinc-300 truncate mt-0.5">
-                {manifest.apkUrl}
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={() => void handleCopy(manifest.apkUrl, 'release')}
-              className="self-start sm:self-auto px-3.5 py-1.5 rounded-full bg-white/[0.08] hover:bg-white/[0.14] border border-white/[0.08] text-xs font-medium text-white inline-flex items-center gap-1.5 transition-colors shrink-0"
-            >
-              {copiedKey === 'release' ? <Check size={13} className="text-emerald-300" /> : <Copy size={13} />}
-              <span>{copiedKey === 'release' ? 'Copied' : 'Copy Link'}</span>
-            </button>
-          </div>
-
-          {manifest.sha256 && (
-            <div className="pt-3 border-t border-white/[0.06] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
+        {/* Optional SHA-256 Checksum */}
+        {manifest.sha256 && (
+          <section className="rounded-3xl bg-[#121212] border border-white/[0.07] p-5">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
               <div className="min-w-0">
                 <div className="text-[11px] font-semibold uppercase tracking-wider text-[#9CA3AF]">
                   SHA-256 Checksum
@@ -472,8 +453,8 @@ export function DownloadPage({ onBackToApp }: DownloadPageProps) {
                 <span>{copiedKey === 'sha256' ? 'Copied' : 'Copy SHA-256'}</span>
               </button>
             </div>
-          )}
-        </section>
+          </section>
+        )}
       </div>
     </div>
   );
