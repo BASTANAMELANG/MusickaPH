@@ -10,9 +10,6 @@ import android.content.Intent;
 import android.content.pm.ServiceInfo;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
-import android.media.AudioAttributes;
-import android.media.AudioFocusRequest;
-import android.media.AudioManager;
 import android.media.MediaMetadata;
 import android.media.session.MediaSession;
 import android.media.session.PlaybackState;
@@ -63,10 +60,6 @@ public class MediaPlaybackService extends Service {
 
     private MediaSession mediaSession;
     private NotificationManager notificationManager;
-    private AudioManager audioManager;
-    private AudioFocusRequest audioFocusRequest;
-    private boolean hasAudioFocus = false;
-    private boolean resumeOnFocusGain = false;
     private PowerManager.WakeLock wakeLock;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private final ExecutorService artworkExecutor = Executors.newSingleThreadExecutor();
@@ -82,32 +75,10 @@ public class MediaPlaybackService extends Service {
     private boolean currentIsPlaying = false;
     private boolean isForeground = false;
 
-    private final AudioManager.OnAudioFocusChangeListener audioFocusChangeListener = focusChange -> {
-        if (focusChange == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) {
-            if (currentIsPlaying) {
-                resumeOnFocusGain = true;
-                dispatchAction("pause", -1L);
-            }
-        } else if (focusChange == AudioManager.AUDIOFOCUS_LOSS) {
-            hasAudioFocus = false;
-            resumeOnFocusGain = false;
-            if (currentIsPlaying) {
-                dispatchAction("pause", -1L);
-            }
-        } else if (focusChange == AudioManager.AUDIOFOCUS_GAIN) {
-            hasAudioFocus = true;
-            if (resumeOnFocusGain) {
-                resumeOnFocusGain = false;
-                dispatchAction("play", -1L);
-            }
-        }
-    };
-
     @Override
     public void onCreate() {
         super.onCreate();
         notificationManager = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
-        audioManager = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
         createNotificationChannel();
 
         mediaSession = new MediaSession(this, "MusickaPH");
@@ -220,10 +191,6 @@ public class MediaPlaybackService extends Service {
                     fetchArtworkAsync(normalizedArt);
                 }
             }
-        }
-
-        if (currentIsPlaying) {
-            requestAudioFocus();
         }
 
         updateMetadata();
@@ -439,46 +406,8 @@ public class MediaPlaybackService extends Service {
         }
     }
 
-    private void requestAudioFocus() {
-        if (audioManager == null || hasAudioFocus) return;
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            if (audioFocusRequest == null) {
-                AudioAttributes attrs = new AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_MEDIA)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-                    .build();
-                audioFocusRequest = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
-                    .setAudioAttributes(attrs)
-                    .setOnAudioFocusChangeListener(audioFocusChangeListener, mainHandler)
-                    .setAcceptsDelayedFocusGain(true)
-                    .build();
-            }
-            int result = audioManager.requestAudioFocus(audioFocusRequest);
-            hasAudioFocus = result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED;
-        } else {
-            int result = audioManager.requestAudioFocus(
-                audioFocusChangeListener,
-                AudioManager.STREAM_MUSIC,
-                AudioManager.AUDIOFOCUS_GAIN
-            );
-            hasAudioFocus = result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED;
-        }
-    }
-
-    private void abandonAudioFocus() {
-        if (audioManager == null || !hasAudioFocus) return;
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && audioFocusRequest != null) {
-            audioManager.abandonAudioFocusRequest(audioFocusRequest);
-        } else {
-            audioManager.abandonAudioFocus(audioFocusChangeListener);
-        }
-        hasAudioFocus = false;
-        resumeOnFocusGain = false;
-    }
-
     private void stopAndRelease() {
         currentIsPlaying = false;
-        abandonAudioFocus();
         updateWakeLock();
         if (isForeground) {
             stopForeground(STOP_FOREGROUND_REMOVE);
