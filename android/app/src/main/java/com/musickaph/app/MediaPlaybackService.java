@@ -72,6 +72,16 @@ public class MediaPlaybackService extends Service {
     private final ExecutorService artworkExecutor = Executors.newSingleThreadExecutor();
     private final LruCache<String, Bitmap> artworkCache = new LruCache<>(16);
 
+    private String currentTitle = "MusickaPH";
+    private String currentArtist = "";
+    private String currentAlbum = "MusickaPH";
+    private String currentArtworkUrl = "";
+    private Bitmap currentArtworkBitmap = null;
+    private long currentDurationMs = 0L;
+    private long currentPositionMs = 0L;
+    private boolean currentIsPlaying = false;
+    private boolean isForeground = false;
+
     private final AudioManager.OnAudioFocusChangeListener audioFocusChangeListener = focusChange -> {
         if (focusChange == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) {
             if (currentIsPlaying) {
@@ -92,16 +102,6 @@ public class MediaPlaybackService extends Service {
             }
         }
     };
-
-    private String currentTitle = "MusickaPH";
-    private String currentArtist = "";
-    private String currentAlbum = "MusickaPH";
-    private String currentArtworkUrl = "";
-    private Bitmap currentArtworkBitmap = null;
-    private long currentDurationMs = 0L;
-    private long currentPositionMs = 0L;
-    private boolean currentIsPlaying = false;
-    private boolean isForeground = false;
 
     @Override
     public void onCreate() {
