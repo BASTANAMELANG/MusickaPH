@@ -1,0 +1,258 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  :root {
+    --font-display: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    --font-sans: 'DM Sans', system-ui, -apple-system, sans-serif;
+    --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+  }
+
+  html, body {
+    font-family: var(--font-sans);
+    background-color: #000000;
+    color: #FFFFFF;
+    letter-spacing: 0.005em;
+    color-scheme: dark;
+    touch-action: auto;
+  }
+
+  h1, h2, h3, .font-display {
+    font-family: var(--font-display);
+  }
+
+  .font-mono-num {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* Custom subtle scrollbars for OLED dark UI */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.14);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.26);
+}
+
+/* Range input styling for scrubbers and volume */
+input[type='range'].sonora-range {
+  -webkit-appearance: none;
+  appearance: none;
+  background-color: transparent;
+  cursor: pointer;
+}
+
+input[type='range'].sonora-range:focus {
+  outline: none;
+}
+
+input[type='range'].sonora-range:focus-visible {
+  outline: 2px solid rgba(251, 191, 36, 0.75);
+  outline-offset: 3px;
+  border-radius: 9999px;
+}
+
+input[type='range'].sonora-range::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 9999px;
+}
+
+input[type='range'].sonora-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 12px;
+  width: 12px;
+  border-radius: 9999px;
+  background: #ffffff;
+  margin-top: -4px;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.65);
+  transition: transform 150ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+input[type='range'].sonora-range:hover::-webkit-slider-thumb {
+  transform: scale(1.2);
+}
+
+/* Live animated equalizer bars for currently playing row */
+@keyframes eq-bounce {
+  0%, 100% {
+    transform: scaleY(0.32);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+
+.eq-bar {
+  transform-origin: bottom;
+  animation: eq-bounce 0.85s ease-in-out infinite;
+}
+
+.eq-bar-delay-1 {
+  animation-delay: 0.18s;
+}
+
+.eq-bar-delay-2 {
+  animation-delay: 0.36s;
+}
+
+/* Subtle progress shimmer while resolving / buffering a stream */
+@keyframes stream-shimmer {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(220%);
+  }
+}
+
+.stream-shimmer {
+  animation: stream-shimmer 1.25s ease-in-out infinite;
+}
+
+/* Synchronized karaoke lyrics viewport vignette mask */
+.lyrics-scroll-mask {
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    transparent 0%,
+    rgba(0, 0, 0, 1) 14%,
+    rgba(0, 0, 0, 1) 84%,
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    transparent 0%,
+    rgba(0, 0, 0, 1) 14%,
+    rgba(0, 0, 0, 1) 84%,
+    transparent 100%
+  );
+}
+
+/* Smooth transition for karaoke line states (transforms, blur, opacity) */
+.lyric-line {
+  transform-origin: left center;
+  transition:
+    transform 460ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 420ms cubic-bezier(0.22, 1, 0.36, 1),
+    filter 420ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 320ms ease;
+  will-change: transform, opacity;
+}
+
+/* Soft un-blur when browsing the lyrics sheet */
+.lyrics-list:hover .lyric-line-dim {
+  filter: blur(0px) !important;
+  opacity: 0.72 !important;
+}
+
+.lyrics-list:hover .lyric-line-dim:hover {
+  opacity: 0.96 !important;
+}
+
+/* Active karaoke line entrance glow & subtle slide */
+@keyframes lyric-activate {
+  0% {
+    transform: translateX(0) scale(0.99);
+    opacity: 0.7;
+  }
+  55% {
+    transform: translateX(4px) scale(1.03);
+    opacity: 1;
+  }
+  100% {
+    transform: translateX(2px) scale(1.02);
+    opacity: 1;
+  }
+}
+
+.lyric-line-active {
+  animation: lyric-activate 440ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Preview line transition for compact lyric strip & Poster skin */
+@keyframes lyric-preview-in {
+  0% {
+    opacity: 0;
+    transform: translateY(8px);
+    filter: blur(2px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+    filter: blur(0px);
+  }
+}
+
+.lyric-preview-enter {
+  animation: lyric-preview-in 380ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Karaoke intro lead-in pulsing dots */
+@keyframes lyric-dot-pulse {
+  0%, 80%, 100% {
+    opacity: 0.25;
+    transform: scale(0.8);
+  }
+  40% {
+    opacity: 1;
+    transform: scale(1.15);
+  }
+}
+
+.lyric-dot {
+  animation: lyric-dot-pulse 1.35s ease-in-out infinite;
+}
+
+.lyric-dot-2 {
+  animation-delay: 0.18s;
+}
+
+.lyric-dot-3 {
+  animation-delay: 0.36s;
+}
+
+/* Soft left accent shimmer bar on active karaoke line */
+@keyframes lyric-bar-in {
+  0% {
+    opacity: 0;
+    transform: scaleY(0.2);
+  }
+  100% {
+    opacity: 1;
+    transform: scaleY(1);
+  }
+}
+
+.lyric-accent-bar {
+  transform-origin: center;
+  animation: lyric-bar-in 360ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

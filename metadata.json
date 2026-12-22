@@ -1,0 +1,6 @@
+{
+  "name": "Sonora",
+  "description": "A responsive music streaming web app with live discovery streams, local audio playback, synchronized lyrics, playlists, and offline-first Supabase-ready persistence.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

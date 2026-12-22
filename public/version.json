@@ -1,0 +1,11 @@
+{
+  "versionCode": 1,
+  "versionName": "1.0.0",
+  "apkUrl": "https://github.com/your-org/musickaph/releases/download/v1.0.0/MusickaPH-v1.0.0.apk",
+  "notes": [
+    "Initial Android release of MusickaPH.",
+    "Full-length audio playback with offline downloads and equalizer.",
+    "Live audio visualizer and Play Next queue action."
+  ],
+  "mandatory": false
+}
