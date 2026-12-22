@@ -307,16 +307,6 @@ export function DownloadPage({ onBackToApp }: DownloadPageProps) {
               <span>Download Android APK</span>
               <ExternalLink size={13} className="opacity-75" />
             </a>
-
-            <a
-              href={FALLBACK_RELEASE_URL}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="px-5 py-3 rounded-full bg-white/[0.08] hover:bg-white/[0.14] border border-white/[0.1] text-white text-sm font-medium inline-flex items-center justify-center gap-2 transition-colors"
-            >
-              <span>GitHub Release</span>
-              <ExternalLink size={13} className="opacity-70" />
-            </a>
           </div>
 
           {usingFallback && (
