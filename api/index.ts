@@ -110,38 +110,54 @@ function providerSearchQueries(title: string, artist: string): string[] {
   return [...new Set([primary, `${cleanTitle} ${cleanArtist}`.trim(), cleanTitle].filter(Boolean))];
 }
 
+const MATCH_METADATA_SUFFIX =
+  /\s*\((?:(?:official\s+)?(?:audio|lyric(?:\s+video)?|lyrics?(?:\s+video)?|music\s+video)|remaster(?:ed)?(?:\s+\d{4})?|single\s+version|album\s+version|(?:feat\.?|ft\.?|featuring)\s+[^)]*)\)\s*$/i;
+
+function normalizeMatchTokens(value: string): string[] {
+  let normalized = value.normalize('NFKD').replace(/[\u0300-\u036f]/g, '');
+  while (MATCH_METADATA_SUFFIX.test(normalized)) {
+    normalized = normalized.replace(MATCH_METADATA_SUFFIX, '');
+  }
+  normalized = normalized.replace(/\s+(?:feat\.?|ft\.?|featuring)\s+.*$/i, '');
+  const tokens = normalized.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().split(/\s+/).filter(Boolean);
+  if (tokens[0] === 'the') tokens.shift();
+  return tokens;
+}
+
 function normalizeKey(value: string): string {
-  return cleanText(value).toLowerCase().replace(/[^a-z0-9]/g, '');
+  return normalizeMatchTokens(cleanText(value)).join('');
+}
+
+function normalizedTokensMatch(candidate: string, target: string): boolean {
+  const candidateTokens = normalizeMatchTokens(candidate);
+  const targetTokens = normalizeMatchTokens(target);
+  if (candidateTokens.length === 0 || targetTokens.length === 0) return false;
+  const candidatePhrase = ` ${candidateTokens.join(' ')} `;
+  const targetPhrase = ` ${targetTokens.join(' ')} `;
+  return candidatePhrase.includes(targetPhrase) || targetTokens.every((token) => candidateTokens.includes(token));
 }
 
 function titleMatches(candidate: string, target: string, candidateArtist: string, targetArtist: string): boolean {
-  const wanted = normalizeKey(target);
-  const found = normalizeKey(candidate);
-  if (wanted && found === wanted) return true;
+  if (normalizedTokensMatch(candidate, target)) return true;
 
   const parts = candidate.split(/\s+[-–—]\s+/);
   if (parts.length < 2) return false;
   const left = parts[0].trim();
   const right = parts.slice(1).join(' - ').trim();
   return (
-    (artistMatches(left, targetArtist) && normalizeKey(right) === wanted) ||
-    (artistMatches(right, targetArtist) && normalizeKey(left) === wanted) ||
-    (artistMatches(left, candidateArtist) && normalizeKey(right) === wanted) ||
-    (artistMatches(right, candidateArtist) && normalizeKey(left) === wanted)
+    (artistMatches(left, targetArtist) && normalizedTokensMatch(right, target)) ||
+    (artistMatches(right, targetArtist) && normalizedTokensMatch(left, target)) ||
+    (artistMatches(left, candidateArtist) && normalizedTokensMatch(right, target)) ||
+    (artistMatches(right, candidateArtist) && normalizedTokensMatch(left, target))
   );
 }
 
 function artistMatches(candidate: string, target: string): boolean {
-  const wanted = normalizeKey(target.replace(/\s*-\s*topic\s*$/i, '').replace(/\bvevo\b|\bofficial\b/gi, ''));
-  const available = normalizeKey(candidate.replace(/\s*-\s*topic\s*$/i, '').replace(/\bvevo\b|\bofficial\b/gi, ''));
-  if (!wanted || !available) return !wanted;
-  if (wanted === available) return true;
-
-  const parts = candidate
-    .split(/\s*(?:,|;|\/|\bfeat\.?\b|\bft\.?\b|\bfeaturing\b|\bwith\b|\band\b)\s*|\s+(?:&|x|×)\s+/i)
-    .map(normalizeKey)
-    .filter(Boolean);
-  return parts.some((part) => part === wanted) || available.includes(wanted);
+  const wanted = normalizeMatchTokens(target.replace(/\s*-\s*topic\s*$/i, '').replace(/\bvevo\b|\bofficial\b/gi, ''));
+  const available = normalizeMatchTokens(candidate.replace(/\s*-\s*topic\s*$/i, '').replace(/\bvevo\b|\bofficial\b/gi, ''));
+  if (wanted.length === 0) return true;
+  return ` ${available.join(' ')} `.includes(` ${wanted.join(' ')} `) ||
+    wanted.every((token) => available.includes(token));
 }
 
 function durationTolerance(duration: number): number {
@@ -158,7 +174,62 @@ function compilationDiagnostic(title: string, duration: number): string {
 }
 
 function isCompilationContent(title: string, duration: number): boolean {
-  return duration > COMPILATION_DURATION_SEC || COMPILATION_TERMS.test(title);
+  return duration > COMPILATION_DURATION_SEC || COMPILATION_TERMS.test(normalizeMatchTokens(title).join(' '));
+}
+
+interface RejectedCandidate {
+  title: string;
+  artist: string;
+  duration: number;
+  reason: string;
+  closeness: number;
+}
+
+function trackCloseness(
+  title: string,
+  artist: string,
+  duration: number,
+  targetTitle: string,
+  targetArtist: string,
+  targetDuration: number
+): number {
+  const overlap = (target: string, candidate: string): number => {
+    const targetTokens = normalizeMatchTokens(target);
+    if (targetTokens.length === 0) return 0;
+    const candidateTokens = new Set(normalizeMatchTokens(candidate));
+    return targetTokens.filter((token) => candidateTokens.has(token)).length / targetTokens.length;
+  };
+  const durationScore = targetDuration > 0 && duration > 0
+    ? Math.max(0, 1 - Math.abs(duration - targetDuration) / Math.max(45, targetDuration * 0.3))
+    : 0;
+  return overlap(targetTitle, title) * 2 + overlap(targetArtist, artist) * 2 + durationScore;
+}
+
+function topRejectDiagnostic(rejected: RejectedCandidate[]): string {
+  const closest = [...rejected].sort((a, b) => b.closeness - a.closeness)[0];
+  if (!closest) return '';
+  const title = closest.title.replace(/\s+/g, ' ').trim().slice(0, 100) || 'unknown title';
+  const artist = closest.artist.replace(/\s+/g, ' ').trim().slice(0, 100) || 'unknown artist';
+  return `top_reject: ${title} - ${artist} (${closest.duration}s) [${closest.reason}]`;
+}
+
+function recordRejection(
+  rejected: RejectedCandidate[],
+  title: string,
+  artist: string,
+  duration: number,
+  reason: string,
+  targetTitle: string,
+  targetArtist: string,
+  targetDuration: number
+): void {
+  rejected.push({
+    title,
+    artist,
+    duration,
+    reason: reason.split(':')[0],
+    closeness: trackCloseness(title, artist, duration, targetTitle, targetArtist, targetDuration),
+  });
 }
 
 function candidateCountsDiagnostic(checked: number, failures: string[]): string {
@@ -523,39 +594,44 @@ async function searchJioSaavn(
       reason: string;
     }> = [];
     const failures: string[] = [];
+    const rejected: RejectedCandidate[] = [];
     let checked = 0;
     for (const song of songs) {
-        checked += 1;
-        const rawTitle = song.name || song.title || '';
-        const rawArtist = song.primaryArtists ||
-          song.artists?.primary?.map((item) => item.name || '').filter(Boolean).join(', ') || '';
-        const songTitle = cleanText(rawTitle);
-        const songArtist = cleanText(rawArtist);
-        const songDuration = parseDuration(song.duration);
-        if (isCompilationContent(rawTitle, songDuration)) {
-          failures.push(compilationDiagnostic(rawTitle, songDuration));
-          continue;
-        }
-        const match = matchesTrack(rawTitle, rawArtist, songDuration, title, artist, duration);
-        if (!match.accepted) {
-          failures.push(match.reason);
-          continue;
-        }
-        if (!Array.isArray(song.downloadUrl) || song.downloadUrl.length === 0) {
-          failures.push('no_stream_url');
-          continue;
-        }
-        matches.push({
-          song,
-          title: songTitle,
-          artist: songArtist,
-          duration: songDuration,
-          durationDiff: match.durationDiff,
-          score: match.matchConfidence,
-          reason: match.reason,
-        });
+      checked += 1;
+      const rawTitle = song.name || song.title || '';
+      const rawArtist = song.primaryArtists ||
+        song.artists?.primary?.map((item) => item.name || '').filter(Boolean).join(', ') || '';
+      const songTitle = cleanText(rawTitle);
+      const songArtist = cleanText(rawArtist);
+      const songDuration = parseDuration(song.duration);
+      if (isCompilationContent(rawTitle, songDuration)) {
+        const reason = compilationDiagnostic(rawTitle, songDuration);
+        failures.push(reason);
+        recordRejection(rejected, rawTitle, rawArtist, songDuration, reason, title, artist, duration);
+        continue;
+      }
+      const match = matchesTrack(rawTitle, rawArtist, songDuration, title, artist, duration);
+      if (!match.accepted) {
+        failures.push(match.reason);
+        recordRejection(rejected, rawTitle, rawArtist, songDuration, match.reason, title, artist, duration);
+        continue;
+      }
+      if (!Array.isArray(song.downloadUrl) || song.downloadUrl.length === 0) {
+        failures.push('no_stream_url');
+        recordRejection(rejected, rawTitle, rawArtist, songDuration, 'no_stream_url', title, artist, duration);
+        continue;
+      }
+      matches.push({
+        song,
+        title: songTitle,
+        artist: songArtist,
+        duration: songDuration,
+        durationDiff: match.durationDiff,
+        score: match.matchConfidence,
+        reason: match.reason,
+      });
     }
-    return { matches, failures, checked };
+    return { matches, failures, rejected, checked };
   };
 
   const response = await search();
@@ -581,7 +657,19 @@ async function searchJioSaavn(
       );
 
     if (downloads.length > 0) foundStream = true;
-    else failures.push('no_stream_url');
+    else {
+      failures.push('no_stream_url');
+      recordRejection(
+        collected.rejected,
+        match.title,
+        match.artist,
+        match.duration,
+        'no_stream_url',
+        title,
+        artist,
+        duration
+      );
+    }
     for (const download of downloads.slice(0, 2)) {
       if (seen.has(download.url)) continue;
       seen.add(download.url);
@@ -599,11 +687,12 @@ async function searchJioSaavn(
   }
   const finalCandidates = candidates.slice(0, 4);
   const countDiagnostic = candidateCountsDiagnostic(checked, failures);
+  const topReject = topRejectDiagnostic(collected.rejected);
   return {
     candidates: finalCandidates,
     diagnostic: finalCandidates.length
-      ? `matched:${finalCandidates.length}${durationWarnings.size ? `; ${[...durationWarnings][0]}` : ''}; ${countDiagnostic}`
-      : `${summarizeDiagnostic(failures, matches.length > 0 && !foundStream ? 'no_stream_url' : 'empty_results')}${checked ? `; ${countDiagnostic}` : ''}`,
+      ? `matched:${finalCandidates.length}${durationWarnings.size ? `; ${[...durationWarnings][0]}` : ''}; ${countDiagnostic}${topReject ? `; ${topReject}` : ''}`
+      : `${summarizeDiagnostic(failures, matches.length > 0 && !foundStream ? 'no_stream_url' : 'empty_results')}${checked ? `; ${countDiagnostic}` : ''}${topReject ? `; ${topReject}` : ''}`,
   };
 }
 
@@ -758,6 +847,7 @@ async function searchSoundCloud(title: string, artist: string, duration: number)
   if (collection.length === 0) {
     return { candidates: [], diagnostic: summarizeDiagnostic(failures) };
   }
+  const rejected: RejectedCandidate[] = [];
   const matched: Array<{
     track: SoundCloudTrack;
     title: string;
@@ -772,16 +862,20 @@ async function searchSoundCloud(title: string, artist: string, duration: number)
     const trackArtist = track.user?.username?.trim() || '';
     const trackDuration = Math.round((track.duration || 0) / 1000);
     if (isCompilationContent(rawTitle, trackDuration)) {
-      failures.push(compilationDiagnostic(rawTitle, trackDuration));
+      const reason = compilationDiagnostic(rawTitle, trackDuration);
+      failures.push(reason);
+      recordRejection(rejected, rawTitle, trackArtist, trackDuration, reason, title, artist, duration);
       continue;
     }
     const match = matchesTrack(rawTitle, trackArtist, trackDuration, title, artist, duration);
     if (!match.accepted) {
       failures.push(match.reason);
+      recordRejection(rejected, rawTitle, trackArtist, trackDuration, match.reason, title, artist, duration);
       continue;
     }
     if (track.streamable === false || track.policy === 'SNIP' || track.policy === 'BLOCK') {
       failures.push('no_stream_url');
+      recordRejection(rejected, rawTitle, trackArtist, trackDuration, 'no_stream_url', title, artist, duration);
       continue;
     }
     matched.push({
@@ -810,13 +904,22 @@ async function searchSoundCloud(title: string, artist: string, duration: number)
         const progressive = track.media?.transcodings?.find(
           (transcoding) => transcoding.url && transcoding.format?.protocol === 'progressive'
         );
-        if (!progressive?.url || !isProxyableUrl(progressive.url)) return { candidate: null, failure: 'no_stream_url' };
+        if (!progressive?.url || !isProxyableUrl(progressive.url)) {
+          recordRejection(rejected, trackTitle, trackArtist, trackDuration, 'no_stream_url', title, artist, duration);
+          return { candidate: null, failure: 'no_stream_url' };
+        }
         const transcodeUrl = new URL(progressive.url);
         transcodeUrl.searchParams.set('client_id', clientId);
         const result = await fetchJson(transcodeUrl.toString(), { headers: { 'User-Agent': SOUNDCLOUD_USER_AGENT } }, 3000);
-        if (result.diagnostic) return { candidate: null, failure: result.diagnostic };
+        if (result.diagnostic) {
+          recordRejection(rejected, trackTitle, trackArtist, trackDuration, result.diagnostic, title, artist, duration);
+          return { candidate: null, failure: result.diagnostic };
+        }
         const payload = result.payload as { url?: string } | null;
-        if (!payload?.url || !isProxyableUrl(payload.url)) return { candidate: null, failure: 'no_stream_url' };
+        if (!payload?.url || !isProxyableUrl(payload.url)) {
+          recordRejection(rejected, trackTitle, trackArtist, trackDuration, 'no_stream_url', title, artist, duration);
+          return { candidate: null, failure: 'no_stream_url' };
+        }
         if (matchReason.startsWith('duration_mismatch:')) durationWarnings.add(matchReason);
         return {
           candidate: candidate(
@@ -835,11 +938,12 @@ async function searchSoundCloud(title: string, artist: string, duration: number)
   const candidates = streamResults.flatMap((result) => result.candidate ? [result.candidate] : []).slice(0, 3);
   const allFailures = [...failures, ...streamResults.map((result) => result.failure).filter(Boolean)];
   const countDiagnostic = candidateCountsDiagnostic(collection.length, allFailures);
+  const topReject = topRejectDiagnostic(rejected);
   return {
     candidates,
     diagnostic: candidates.length
-      ? `matched:${candidates.length}${durationWarnings.size ? `; ${[...durationWarnings][0]}` : ''}; ${countDiagnostic}`
-      : `${summarizeDiagnostic(allFailures, matched.length ? 'no_stream_url' : 'empty_results')}; ${countDiagnostic}`,
+      ? `matched:${candidates.length}${durationWarnings.size ? `; ${[...durationWarnings][0]}` : ''}; ${countDiagnostic}${topReject ? `; ${topReject}` : ''}`
+      : `${summarizeDiagnostic(allFailures, matched.length ? 'no_stream_url' : 'empty_results')}; ${countDiagnostic}${topReject ? `; ${topReject}` : ''}`,
   };
 }
 

@@ -641,6 +641,130 @@ test('searches SoundCloud query variants and finds a later matching result', asy
   }
 });
 
+test("normalizes metadata and credits and reports each provider's closest rejected track", async () => {
+  const result = await resolveWith(async (url) => {
+    if (url.hostname === 'jiosavan-api-with-playlist.vercel.app' || url.hostname === 'saavn.sumit.co') {
+      return jsonResponse({
+        data: {
+          results: [
+            {
+              name: 'Iris (Album Version) (Remastered) (Official Audio)',
+              primaryArtists: 'The Goo Goo Dolls feat. John Rzeznik',
+              duration: '289',
+              downloadUrl: [{ url: 'https://aac.saavncdn.com/707/iris.mp4' }],
+            },
+            {
+              name: 'Iris',
+              primaryArtists: 'Goo Goo Dollz',
+              duration: '289',
+              downloadUrl: [{ url: 'https://aac.saavncdn.com/707/near-miss.mp4' }],
+            },
+            {
+              name: 'Irish',
+              primaryArtists: 'Goo Goo Dolls',
+              duration: '289',
+              downloadUrl: [{ url: 'https://aac.saavncdn.com/707/irish.mp4' }],
+            },
+          ],
+        },
+      });
+    }
+    if (url.hostname === 'soundcloud.com' && url.pathname === '/discover') {
+      return new Response('<script src="https://a-v2.sndcdn.com/assets/app.js"></script>', {
+        headers: { 'content-type': 'text/html' },
+      });
+    }
+    if (url.hostname === 'a-v2.sndcdn.com') {
+      return new Response('client_id:"0123456789abcdef0123456789abcdef"');
+    }
+    if (url.hostname === 'api-v2.soundcloud.com' && url.pathname === '/search/tracks') {
+      return jsonResponse({
+        collection: [
+          {
+            title: 'Iris (Album Version) (Remastered) (Official Audio)',
+            duration: 289_000,
+            streamable: true,
+            user: { username: 'The Goo Goo Dolls feat. John Rzeznik' },
+            media: { transcodings: [{ url: 'https://api-v2.soundcloud.com/media/iris/stream', format: { protocol: 'progressive' } }] },
+          },
+          {
+            title: 'Iris',
+            duration: 289_000,
+            streamable: true,
+            user: { username: 'Goo Goo Dollz' },
+          },
+          {
+            title: 'Irish',
+            duration: 289_000,
+            streamable: true,
+            user: { username: 'Goo Goo Dolls' },
+          },
+        ],
+      });
+    }
+    if (url.hostname === 'api-v2.soundcloud.com' && url.pathname === '/media/iris/stream') {
+      return jsonResponse({ url: 'https://cf-media.sndcdn.com/iris.mp3' });
+    }
+    return emptyProviderResponse(url);
+  }, 'Iris', 'Goo Goo Dolls', 289);
+  try {
+    const diagnostics = result.body.diagnostics as Record<string, string>;
+    const candidates = result.body.candidates as Array<{ source: string; directUrl?: string }>;
+    assert.equal(result.body.resolved, true);
+    assert.ok(candidates.some((candidate) => candidate.source === 'jiosaavn'));
+    assert.ok(candidates.some((candidate) => candidate.source === 'soundcloud'));
+    assert.ok(!candidates.some((candidate) => candidate.directUrl?.includes('irish.mp4')));
+    assert.match(diagnostics.jiosaavn, /top_reject: Iris - Goo Goo Dollz \(289s\) \[artist_mismatch\]/);
+    assert.match(diagnostics.soundcloud, /top_reject: Iris - Goo Goo Dollz \(289s\) \[artist_mismatch\]/);
+  } finally {
+    result.restore();
+  }
+});
+
+test('reports closest rejected metadata when neither provider resolves a stream', async () => {
+  const result = await resolveWith(async (url) => {
+    if (url.hostname === 'jiosavan-api-with-playlist.vercel.app' || url.hostname === 'saavn.sumit.co') {
+      return jsonResponse({
+        data: {
+          results: [{
+            name: 'Iris',
+            primaryArtists: 'The Goo Goo Dollz',
+            duration: '289',
+            downloadUrl: [{ url: 'https://aac.saavncdn.com/707/near-miss.mp4' }],
+          }],
+        },
+      });
+    }
+    if (url.hostname === 'soundcloud.com' && url.pathname === '/discover') {
+      return new Response('<script src="https://a-v2.sndcdn.com/assets/app.js"></script>', {
+        headers: { 'content-type': 'text/html' },
+      });
+    }
+    if (url.hostname === 'a-v2.sndcdn.com') {
+      return new Response('client_id:"0123456789abcdef0123456789abcdef"');
+    }
+    if (url.hostname === 'api-v2.soundcloud.com' && url.pathname === '/search/tracks') {
+      return jsonResponse({
+        collection: [{
+          title: 'Iris',
+          duration: 289_000,
+          streamable: true,
+          user: { username: 'The Goo Goo Dollz' },
+        }],
+      });
+    }
+    return emptyProviderResponse(url);
+  }, 'Iris', 'Goo Goo Dolls', 289);
+  try {
+    const diagnostics = result.body.diagnostics as Record<string, string>;
+    assert.equal(result.body.resolved, false);
+    assert.match(diagnostics.jiosaavn, /top_reject: Iris - The Goo Goo Dollz \(289s\) \[artist_mismatch\]/);
+    assert.match(diagnostics.soundcloud, /top_reject: Iris - The Goo Goo Dollz \(289s\) \[artist_mismatch\]/);
+  } finally {
+    result.restore();
+  }
+});
+
 test('returns verified Jamendo and Internet Archive tracks as secondary candidates', async () => {
   const result = await resolveWith(async (url) => {
     if (url.hostname === 'api.jamendo.com') {
