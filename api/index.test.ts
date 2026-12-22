@@ -212,17 +212,19 @@ test('resolves full-length YouTube audio through Innertube when public mirrors a
   const result = await resolveWith(async (url, init) => {
     if (url.hostname === 'www.youtube.com' && url.pathname === '/') {
       return new Response(
-        '<script>ytcfg.set({"INNERTUBE_API_KEY":"test-api-key","INNERTUBE_CLIENT_VERSION":"2.test"});</script>',
+        '<script>ytcfg.set({"INNERTUBE_API_KEY":"test-api-key","INNERTUBE_CLIENT_VERSION":"2.test","VISITOR_DATA":"CgtTestVisitor%3D%3D"});</script>',
         { headers: { 'content-type': 'text/html' } }
       );
     }
     if (url.hostname === 'www.youtube.com' && url.pathname.endsWith('/search')) {
       assert.equal(url.searchParams.get('key'), 'test-api-key');
+      assert.equal(new Headers(init?.headers).get('x-goog-visitor-id'), 'CgtTestVisitor%3D%3D');
       const body = JSON.parse(String(init?.body)) as {
         query: string;
-        context: { client: { clientVersion: string } };
+        context: { client: { clientVersion: string; visitorData: string } };
       };
       assert.equal(body.context.client.clientVersion, '2.test');
+      assert.equal(body.context.client.visitorData, 'CgtTestVisitor%3D%3D');
       searchQueries.push(body.query);
       if (body.query === `${title} ${artist}`) return jsonResponse({ contents: [] });
       return jsonResponse({
@@ -238,9 +240,17 @@ test('resolves full-length YouTube audio through Innertube when public mirrors a
     }
     if (url.hostname === 'www.youtube.com' && url.pathname.endsWith('/player')) {
       assert.equal(url.searchParams.get('key'), 'test-api-key');
-      const body = JSON.parse(String(init?.body)) as { context: { client: { clientName: string } } };
-      playerClients.push(body.context.client.clientName);
-      const streamingData = body.context.client.clientName === 'IOS'
+      assert.equal(new Headers(init?.headers).get('x-goog-visitor-id'), 'CgtTestVisitor%3D%3D');
+      const body = JSON.parse(String(init?.body)) as {
+        context: { client: { clientName: string; clientVersion: string; visitorData: string } };
+      };
+      const client = body.context.client;
+      playerClients.push(`${client.clientName}/${client.clientVersion}`);
+      assert.equal(client.visitorData, 'CgtTestVisitor%3D%3D');
+      if (client.clientName === 'VISIONOS' && client.clientVersion === '0.1') {
+        return jsonResponse({ error: { code: 400, message: 'Precondition check failed.' } }, 400);
+      }
+      const streamingData = client.clientName === 'VISIONOS' && client.clientVersion === '1.02'
         ? {
           adaptiveFormats: [{
             url: 'https://rr1.googlevideo.com/videoplayback?itag=140',
@@ -265,7 +275,7 @@ test('resolves full-length YouTube audio through Innertube when public mirrors a
     assert.equal(candidates[0].source, 'youtube');
     assert.match(candidates[0].url, /^\/api\/audio-proxy\?url=/);
     assert.deepEqual(searchQueries, [`${title} ${artist}`, `${artist} ${title}`]);
-    assert.deepEqual(playerClients, ['WEB', 'ANDROID_VR', 'IOS']);
+    assert.deepEqual(playerClients, ['WEB/2.test', 'VISIONOS/0.1', 'VISIONOS/1.02']);
   } finally {
     result.restore();
   }

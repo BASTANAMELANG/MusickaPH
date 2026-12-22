@@ -822,6 +822,7 @@ interface YouTubeRenderer {
 interface YouTubeInnertubeConfig {
   apiKey: string;
   clientVersion: string;
+  visitorData: string;
 }
 
 let youtubeInnertubeConfigCache: {
@@ -846,9 +847,32 @@ async function getYouTubeInnertubeConfig(): Promise<{ config?: YouTubeInnertubeC
     const apiKey = html.match(/"INNERTUBE_API_KEY"\s*:\s*"([^"]+)"/)?.[1];
     if (!apiKey) return { diagnostic: 'missing_api_key' };
 
+    let visitorData = html.match(/"VISITOR_DATA"\s*:\s*"([^"]+)"/)?.[1] || '';
+    if (!visitorData) {
+      const visitorResponse = await fetchWithTimeout('https://www.youtube.com/sw.js_data', {
+        headers: {
+          Accept: '*/*',
+          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/126.0.0.0 Safari/537.36',
+        },
+      });
+      if (!visitorResponse.ok) return { diagnostic: `visitor_http_${visitorResponse.status}` };
+      const visitorBody = await visitorResponse.text();
+      try {
+        const visitorPayload = JSON.parse(visitorBody.slice(visitorBody.indexOf('['))) as unknown[][];
+        const visitorStrings = visitorPayload[0]?.[2];
+        visitorData = Array.isArray(visitorStrings)
+          ? visitorStrings.find((value): value is string => typeof value === 'string' && /^Cg[ts]/.test(value)) || ''
+          : '';
+      } catch {
+        return { diagnostic: 'invalid_visitor_data' };
+      }
+    }
+    if (!visitorData) return { diagnostic: 'missing_visitor_data' };
+
     const config = {
       apiKey,
       clientVersion: html.match(/"INNERTUBE_CLIENT_VERSION"\s*:\s*"([^"]+)"/)?.[1] || '2.20240726.00.00',
+      visitorData,
     };
     youtubeInnertubeConfigCache = { config, fetchedAt: Date.now() };
     return { config };
@@ -898,6 +922,7 @@ async function searchYouTubeInnertube(title: string, artist: string, duration: n
     };
   }
   const { apiKey, clientVersion } = innertubeConfigResult.config;
+  const { visitorData } = innertubeConfigResult.config;
 
   let items: YouTubeSearchItem[] = [];
   let searchDiagnostic = 'empty_results';
@@ -911,14 +936,22 @@ async function searchYouTubeInnertube(title: string, artist: string, duration: n
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
+          Accept: 'application/json',
           'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/126.0.0.0 Safari/537.36',
           'Accept-Language': 'en-US,en;q=0.9',
+          'X-Goog-Api-Format-Version': '1',
+          'X-Goog-Visitor-Id': visitorData,
+          'X-Origin': 'https://www.youtube.com',
+          'X-YouTube-Client-Name': '1',
+          'X-YouTube-Client-Version': clientVersion,
+          Referer: 'https://www.youtube.com/',
         },
         body: JSON.stringify({
           context: {
             client: {
               clientName: 'WEB',
               clientVersion,
+              visitorData,
               hl: 'en',
               gl: 'US',
             },
@@ -962,22 +995,32 @@ async function searchYouTubeInnertube(title: string, artist: string, duration: n
   const playerClients = [
     {
       client: { clientName: 'WEB', clientVersion },
+      clientId: '1',
       userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/126.0.0.0 Safari/537.36',
     },
     {
-      client: { clientName: 'ANDROID_VR', clientVersion: '1.60.19', androidSdkVersion: 32 },
-      userAgent: 'com.google.android.apps.youtube.vr.oculus/1.60.19 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip',
+      client: {
+        clientName: 'VISIONOS',
+        clientVersion: '0.1',
+        osName: 'visionOS',
+        osVersion: '1.3.21O771',
+        deviceMake: 'Apple',
+        deviceModel: 'RealityDevice14,1',
+      },
+      clientId: '101',
+      userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15',
     },
     {
       client: {
-        clientName: 'IOS',
-        clientVersion: '19.45.4',
+        clientName: 'VISIONOS',
+        clientVersion: '1.02',
+        osName: 'visionOS',
+        osVersion: '26.5.23O471',
         deviceMake: 'Apple',
-        deviceModel: 'iPhone16,2',
-        osName: 'iPhone',
-        osVersion: '18.1.0.22B83',
+        deviceModel: 'RealityDevice17,1',
       },
-      userAgent: 'com.google.ios.youtube/19.45.4 (iPhone16,2; U; CPU iOS 18_1_0 like Mac OS X; en_US)',
+      clientId: '101',
+      userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 15_7_3) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15',
     },
   ];
   const resolved = await Promise.all(matches.slice(0, 2).map(async (item) => {
@@ -992,12 +1035,21 @@ async function searchYouTubeInnertube(title: string, artist: string, duration: n
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
+            Accept: 'application/json',
             'User-Agent': playerClient.userAgent,
             'Accept-Language': 'en-US,en;q=0.9',
+            'X-Goog-Api-Format-Version': '1',
+            'X-Goog-Visitor-Id': visitorData,
+            'X-Origin': 'https://www.youtube.com',
+            'X-YouTube-Client-Name': playerClient.clientId,
+            'X-YouTube-Client-Version': playerClient.client.clientVersion,
+            Referer: 'https://www.youtube.com/',
           },
           body: JSON.stringify({
             videoId: item.videoId,
-            context: { client: { ...playerClient.client, hl: 'en', gl: 'US' } },
+            context: {
+              client: { ...playerClient.client, visitorData, hl: 'en', gl: 'US' },
+            },
             contentCheckOk: true,
             racyCheckOk: true,
           }),
