@@ -406,7 +406,7 @@ export function SettingsModal({
                   <div className="min-w-0">
                     <div className="text-xs font-medium text-white">App Updates</div>
                     <div className="text-[11px] text-[#9CA3AF] font-mono-num">
-                      v{appVersion.versionName} (Build {appVersion.versionCode})
+                      Installed: v{appVersion.versionName} ({appVersion.versionCode})
                     </div>
                     {updateStatusMessage && (
                       <div
