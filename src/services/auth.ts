@@ -77,11 +77,14 @@ function constantTimeEquals(a: string, b: string): boolean {
 }
 
 function savePendingOAuthState(state: string): void {
+  const payload = JSON.stringify({ value: state, createdAt: Date.now() });
   try {
-    sessionStorage.setItem(
-      OAUTH_STATE_STORAGE_KEY,
-      JSON.stringify({ value: state, createdAt: Date.now() })
-    );
+    localStorage.setItem(OAUTH_STATE_STORAGE_KEY, payload);
+  } catch {
+    // Ignore localStorage errors
+  }
+  try {
+    sessionStorage.setItem(OAUTH_STATE_STORAGE_KEY, payload);
   } catch {
     // Ignore sessionStorage errors in restricted browser modes
   }
@@ -89,7 +92,10 @@ function savePendingOAuthState(state: string): void {
 
 function consumePendingOAuthState(): { value: string; createdAt: number } | null {
   try {
-    const raw = sessionStorage.getItem(OAUTH_STATE_STORAGE_KEY);
+    const raw =
+      localStorage.getItem(OAUTH_STATE_STORAGE_KEY) ||
+      sessionStorage.getItem(OAUTH_STATE_STORAGE_KEY);
+    localStorage.removeItem(OAUTH_STATE_STORAGE_KEY);
     sessionStorage.removeItem(OAUTH_STATE_STORAGE_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as { value?: unknown; createdAt?: unknown };
