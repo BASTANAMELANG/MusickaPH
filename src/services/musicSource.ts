@@ -1861,7 +1861,7 @@ class CompositeMusicSource {
 
     try {
       const resolveEndpoint = resolveApiUrl(`/api/resolve-stream?${params.toString()}`);
-      const res = await fetchWithTimeout(resolveEndpoint, 8000);
+      const res = await fetchWithTimeout(resolveEndpoint, 12000);
       if (!res.ok) {
         let detail = '';
         try {
@@ -1971,7 +1971,7 @@ class CompositeMusicSource {
     } catch (err) {
       const reason =
         err instanceof DOMException && err.name === 'AbortError'
-          ? 'Stream resolver timed out (8s)'
+          ? 'Stream resolver timed out (12s)'
           : `Stream resolver unreachable: ${err instanceof Error ? err.message : String(err)}`;
       this.lastResolveFailureReason = reason;
       console.warn(`[musicSource] ${reason} for "${cleanTitle} - ${cleanArtist}"`);

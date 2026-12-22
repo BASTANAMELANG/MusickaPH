@@ -28,7 +28,7 @@ interface UseAudioPlayerOptions {
   equalizerBands?: EqualizerBands;
 }
 
-const CANDIDATE_LOAD_TIMEOUT_MS = 5000;
+const CANDIDATE_LOAD_TIMEOUT_MS = 9000;
 const BUFFERING_INDICATOR_DELAY_MS = 300;
 const PLAYBACK_POS_STORAGE_KEY = 'musicka_playback_pos_v1';
 

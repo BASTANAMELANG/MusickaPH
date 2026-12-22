@@ -5,7 +5,7 @@ import { Readable } from 'node:stream';
 
 const MIN_FULL_STREAM_DURATION_SEC = 61;
 const MAX_SINGLE_DURATION_SEC = 900;
-const REQUEST_TIMEOUT_MS = 3500;
+const REQUEST_TIMEOUT_MS = 5000;
 const EARLY_RESOLVE_GRACE_MS = 250;
 const ANY_MATCH_GRACE_MS = 1200;
 const RESOLVE_CACHE_TTL_MS = 5 * 60 * 1000;
@@ -1242,7 +1242,7 @@ async function searchYouTubeInnertube(title: string, artist: string, duration: n
             racyCheckOk: true,
           }),
         },
-        2800,
+        3500,
         true
       );
       if (playerResult.diagnostic) {
