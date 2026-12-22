@@ -210,8 +210,19 @@ test('resolves full-length YouTube audio through Innertube when public mirrors a
   const searchQueries: string[] = [];
   const playerClients: string[] = [];
   const result = await resolveWith(async (url, init) => {
+    if (url.hostname === 'www.youtube.com' && url.pathname === '/') {
+      return new Response(
+        '<script>ytcfg.set({"INNERTUBE_API_KEY":"test-api-key","INNERTUBE_CLIENT_VERSION":"2.test"});</script>',
+        { headers: { 'content-type': 'text/html' } }
+      );
+    }
     if (url.hostname === 'www.youtube.com' && url.pathname.endsWith('/search')) {
-      const body = JSON.parse(String(init?.body)) as { query: string };
+      assert.equal(url.searchParams.get('key'), 'test-api-key');
+      const body = JSON.parse(String(init?.body)) as {
+        query: string;
+        context: { client: { clientVersion: string } };
+      };
+      assert.equal(body.context.client.clientVersion, '2.test');
       searchQueries.push(body.query);
       if (body.query === `${title} ${artist}`) return jsonResponse({ contents: [] });
       return jsonResponse({
@@ -226,6 +237,7 @@ test('resolves full-length YouTube audio through Innertube when public mirrors a
       });
     }
     if (url.hostname === 'www.youtube.com' && url.pathname.endsWith('/player')) {
+      assert.equal(url.searchParams.get('key'), 'test-api-key');
       const body = JSON.parse(String(init?.body)) as { context: { client: { clientName: string } } };
       playerClients.push(body.context.client.clientName);
       const streamingData = body.context.client.clientName === 'IOS'

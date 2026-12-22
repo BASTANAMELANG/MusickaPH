@@ -803,6 +803,46 @@ interface YouTubeRenderer {
   lengthText?: { simpleText?: string };
 }
 
+interface YouTubeInnertubeConfig {
+  apiKey: string;
+  clientVersion: string;
+}
+
+let youtubeInnertubeConfigCache: {
+  config: YouTubeInnertubeConfig;
+  fetchedAt: number;
+} | null = null;
+
+async function getYouTubeInnertubeConfig(): Promise<{ config?: YouTubeInnertubeConfig; diagnostic?: string }> {
+  if (youtubeInnertubeConfigCache && Date.now() - youtubeInnertubeConfigCache.fetchedAt < 60 * 60 * 1000) {
+    return { config: youtubeInnertubeConfigCache.config };
+  }
+
+  try {
+    const response = await fetchWithTimeout('https://www.youtube.com/', {
+      headers: {
+        Accept: 'text/html',
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/126.0.0.0 Safari/537.36',
+      },
+    });
+    if (!response.ok) return { diagnostic: `http_${response.status}` };
+    const html = await response.text();
+    const apiKey = html.match(/"INNERTUBE_API_KEY"\s*:\s*"([^"]+)"/)?.[1];
+    if (!apiKey) return { diagnostic: 'missing_api_key' };
+
+    const config = {
+      apiKey,
+      clientVersion: html.match(/"INNERTUBE_CLIENT_VERSION"\s*:\s*"([^"]+)"/)?.[1] || '2.20240726.00.00',
+    };
+    youtubeInnertubeConfigCache = { config, fetchedAt: Date.now() };
+    return { config };
+  } catch (error) {
+    return {
+      diagnostic: error instanceof Error && error.name === 'AbortError' ? 'timeout' : 'network_error',
+    };
+  }
+}
+
 function collectYouTubeSearchItems(node: unknown, items: YouTubeSearchItem[]): void {
   if (!node || typeof node !== 'object') return;
   if (Array.isArray(node)) {
@@ -834,12 +874,23 @@ async function searchYouTubeInnertube(title: string, artist: string, duration: n
   const cleanArtist = cleanText(artist);
   const queries = [...new Set([`${cleanTitle} ${cleanArtist}`, `${cleanArtist} ${cleanTitle}`].filter(Boolean))];
   if (queries.length === 0) return { candidates: [], diagnostic: 'empty_query' };
+  const innertubeConfigResult = await getYouTubeInnertubeConfig();
+  if (!innertubeConfigResult.config) {
+    return {
+      candidates: [],
+      diagnostic: `config_${innertubeConfigResult.diagnostic || 'missing_api_key'}`,
+    };
+  }
+  const { apiKey, clientVersion } = innertubeConfigResult.config;
 
   let items: YouTubeSearchItem[] = [];
   let searchDiagnostic = 'empty_results';
   for (const query of queries) {
+    const searchUrl = new URL('https://www.youtube.com/youtubei/v1/search');
+    searchUrl.searchParams.set('prettyPrint', 'false');
+    searchUrl.searchParams.set('key', apiKey);
     const searchResult = await fetchJson(
-      'https://www.youtube.com/youtubei/v1/search?prettyPrint=false',
+      searchUrl.toString(),
       {
         method: 'POST',
         headers: {
@@ -851,7 +902,7 @@ async function searchYouTubeInnertube(title: string, artist: string, duration: n
           context: {
             client: {
               clientName: 'WEB',
-              clientVersion: '2.20240726.00.00',
+              clientVersion,
               hl: 'en',
               gl: 'US',
             },
@@ -861,7 +912,7 @@ async function searchYouTubeInnertube(title: string, artist: string, duration: n
       }
     );
     if (searchResult.diagnostic) {
-      searchDiagnostic = searchResult.diagnostic;
+      searchDiagnostic = `search_${searchResult.diagnostic}`;
       continue;
     }
 
@@ -909,11 +960,14 @@ async function searchYouTubeInnertube(title: string, artist: string, duration: n
       userAgent: 'com.google.ios.youtube/19.45.4 (iPhone16,2; U; CPU iOS 18_1_0 like Mac OS X; en_US)',
     },
   ];
-  const resolved = await Promise.all(matches.slice(0, 3).map(async (item) => {
+  const resolved = await Promise.all(matches.slice(0, 2).map(async (item) => {
     let failure = 'no_stream_url';
     for (const playerClient of playerClients) {
+      const playerUrl = new URL('https://www.youtube.com/youtubei/v1/player');
+      playerUrl.searchParams.set('prettyPrint', 'false');
+      playerUrl.searchParams.set('key', apiKey);
       const playerResult = await fetchJson(
-        'https://www.youtube.com/youtubei/v1/player?prettyPrint=false',
+        playerUrl.toString(),
         {
           method: 'POST',
           headers: {
@@ -927,10 +981,11 @@ async function searchYouTubeInnertube(title: string, artist: string, duration: n
             contentCheckOk: true,
             racyCheckOk: true,
           }),
-        }
+        },
+        3000
       );
       if (playerResult.diagnostic) {
-        failure = playerResult.diagnostic;
+        failure = `player_${playerResult.diagnostic}`;
         continue;
       }
 
