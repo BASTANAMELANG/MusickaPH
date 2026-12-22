@@ -14,12 +14,57 @@ import { Capacitor } from '@capacitor/core';
 
 const DEFAULT_UPDATE_MANIFEST_URL = 'https://musicka-ph.vercel.app/version.json';
 const RAW_MANIFEST_URL = (import.meta.env.VITE_UPDATE_MANIFEST_URL || '').trim();
+const GITHUB_LATEST_RELEASE_URL =
+  'https://api.github.com/repos/BASTANAMELANG/MusickaPH/releases/latest';
 
 export const UPDATE_MANIFEST_URL = RAW_MANIFEST_URL || DEFAULT_UPDATE_MANIFEST_URL;
 
-const FALLBACK_VERSION_NAME = '1.0.0';
-const FALLBACK_VERSION_CODE = 1;
+const FALLBACK_VERSION_NAME = '1.3.2';
+const FALLBACK_VERSION_CODE = 8;
+const DEFAULT_MIN_VERSION_CODE = 8;
 const DEFAULT_TIMEOUT_MS = 6000;
+
+function compareSemver(a: string, b: string): number {
+  const parse = (v: string) =>
+    v
+      .trim()
+      .replace(/^v/i, '')
+      .split('-')[0]
+      .split('.')
+      .map((n) => Number.parseInt(n, 10) || 0);
+  const pa = parse(a);
+  const pb = parse(b);
+  const len = Math.max(pa.length, pb.length, 3);
+  for (let i = 0; i < len; i += 1) {
+    const da = pa[i] || 0;
+    const db = pb[i] || 0;
+    if (da > db) return 1;
+    if (da < db) return -1;
+  }
+  return 0;
+}
+
+interface GitHubReleaseAsset {
+  name?: string;
+  browser_download_url?: string;
+}
+
+interface GitHubReleaseResponse {
+  tag_name?: string;
+  name?: string;
+  body?: string;
+  html_url?: string;
+  assets?: GitHubReleaseAsset[];
+}
+
+function parseReleaseNotes(body?: string): string[] {
+  if (!body || typeof body !== 'string') return [];
+  return body
+    .split(/\r?\n/)
+    .map((line) => line.replace(/^[-*•]\s*/, '').trim())
+    .filter(Boolean)
+    .slice(0, 8);
+}
 
 export interface InstalledAppVersion {
   versionCode: number;
@@ -193,23 +238,74 @@ export async function checkForAppUpdate(options?: {
       };
     }
 
-    const isBelowMin =
-      typeof manifest.minVersionCode === 'number' && current.versionCode < manifest.minVersionCode;
+    // Cross-check GitHub Releases API for the latest APK asset and release notes
+    let effectiveManifest = manifest;
+    try {
+      const ghRes = await fetch(GITHUB_LATEST_RELEASE_URL, {
+        method: 'GET',
+        cache: 'no-store',
+        headers: { Accept: 'application/vnd.github+json' },
+        signal: controller.signal,
+      });
+      if (ghRes.ok) {
+        const gh = (await ghRes.json()) as GitHubReleaseResponse;
+        const tag = (gh.tag_name || '').trim().replace(/^v/i, '');
+        const apkAsset = (gh.assets || []).find(
+          (a) =>
+            typeof a.name === 'string' &&
+            a.name.toLowerCase().endsWith('.apk') &&
+            typeof a.browser_download_url === 'string' &&
+            isSafeHttpUrl(a.browser_download_url)
+        );
+        if (tag && compareSemver(tag, effectiveManifest.versionName) >= 0) {
+          const isNewerTag = compareSemver(tag, effectiveManifest.versionName) > 0;
+          const ghNotes = parseReleaseNotes(gh.body);
+          effectiveManifest = {
+            ...effectiveManifest,
+            versionName: tag,
+            versionCode: isNewerTag
+              ? Math.max(effectiveManifest.versionCode + 1, current.versionCode + 1)
+              : effectiveManifest.versionCode,
+            apkUrl:
+              apkAsset?.browser_download_url ||
+              effectiveManifest.apkUrl ||
+              gh.html_url ||
+              effectiveManifest.apkUrl,
+            notes: ghNotes.length > 0 ? ghNotes : effectiveManifest.notes,
+          };
+        }
+      } else {
+        console.warn(`[appUpdate] GitHub Releases API returned HTTP ${ghRes.status}`);
+      }
+    } catch (ghErr) {
+      console.warn(
+        '[appUpdate] GitHub Releases API check failed:',
+        ghErr instanceof Error ? ghErr.message : String(ghErr)
+      );
+    }
 
-    if (manifest.versionCode > current.versionCode || isBelowMin) {
+    const minVersionCode =
+      typeof effectiveManifest.minVersionCode === 'number'
+        ? effectiveManifest.minVersionCode
+        : DEFAULT_MIN_VERSION_CODE;
+    const isBelowMin = current.versionCode < minVersionCode;
+    const isNewerCode = effectiveManifest.versionCode > current.versionCode;
+    const isNewerSemver = compareSemver(effectiveManifest.versionName, current.versionName) > 0;
+
+    if (isNewerCode || isNewerSemver || isBelowMin) {
       return {
         status: 'update-available',
         current,
         manifest: isBelowMin
-          ? { ...manifest, mandatory: true, forceUpdate: true }
-          : manifest,
+          ? { ...effectiveManifest, mandatory: true, forceUpdate: true }
+          : effectiveManifest,
       };
     }
 
     return {
       status: 'up-to-date',
       current,
-      manifest,
+      manifest: effectiveManifest,
     };
   } catch (err) {
     if (err instanceof DOMException && err.name === 'AbortError') {
