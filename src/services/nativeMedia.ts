@@ -56,6 +56,7 @@ interface MusickaMediaPlugin {
   setSleepTimer(options: { minutes?: number; endOfTrack?: boolean }): Promise<void>;
   stopPlayback(): Promise<void>;
   requestNotificationPermission(): Promise<{ granted: boolean }>;
+  downloadAndInstallApk(options: { url: string }): Promise<{ started: boolean }>;
   addListener(
     eventName: 'mediaAction',
     listenerFunc: (event: NativeMediaActionEvent) => void
@@ -159,6 +160,12 @@ export async function requestNativeNotificationPermission(): Promise<boolean> {
   } catch {
     return false;
   }
+}
+
+export async function downloadAndInstallNativeApk(url: string): Promise<boolean> {
+  if (!isNativeAndroid()) return false;
+  const res = await MusickaMedia.downloadAndInstallApk({ url });
+  return Boolean(res?.started);
 }
 
 export async function addNativeMediaActionListener(

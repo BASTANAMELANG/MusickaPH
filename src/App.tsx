@@ -392,7 +392,8 @@ export default function App() {
       return;
     }
 
-    void CapApp.exitApp();
+    // Move app to background instead of exiting so audio stays alive
+    void CapApp.minimizeApp();
   };
 
   // Capacitor native: hardware/Android back button & appStateChange background lag guard

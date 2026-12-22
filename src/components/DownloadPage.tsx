@@ -13,7 +13,9 @@ import {
 import { useEffect, useMemo, useState } from 'react';
 import { PWAInstallButton } from './PWAInstallButton';
 
-const FALLBACK_RELEASE_URL = 'https://github.com/BASTANAMELANG/MusickaPH/releases/tag/v1.0.0';
+const FALLBACK_RELEASE_URL = 'https://github.com/BASTANAMELANG/MusickaPH/releases/latest';
+const GITHUB_LATEST_RELEASE_API =
+  'https://api.github.com/repos/BASTANAMELANG/MusickaPH/releases/latest';
 
 interface VersionManifest {
   versionCode: number;
@@ -55,8 +57,8 @@ interface DownloadPageProps {
 export function DownloadPage({ onBackToApp }: DownloadPageProps) {
   const platform = useMemo(() => detectPlatform(), []);
   const [manifest, setManifest] = useState<VersionManifest>({
-    versionCode: 1,
-    versionName: '1.0.0',
+    versionCode: 11,
+    versionName: '1.3.5',
     apkUrl: FALLBACK_RELEASE_URL,
     notes: [],
     mandatory: false,
@@ -69,54 +71,142 @@ export function DownloadPage({ onBackToApp }: DownloadPageProps) {
   useEffect(() => {
     let active = true;
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 5000);
+    const timer = setTimeout(() => controller.abort(), 7000);
+    const cacheBust = Date.now();
 
-    void fetch('/version.json', {
-      method: 'GET',
-      cache: 'no-store',
-      headers: { Accept: 'application/json' },
-      signal: controller.signal,
-    })
-      .then(async (res) => {
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const raw = (await res.json()) as Record<string, unknown>;
-        if (!active) return;
+    const loadRelease = async () => {
+      let versionJsonData: Record<string, unknown> | null = null;
+      try {
+        const res = await fetch(`/version.json?t=${cacheBust}`, {
+          method: 'GET',
+          cache: 'no-store',
+          headers: { Accept: 'application/json' },
+          signal: controller.signal,
+        });
+        if (res.ok) {
+          versionJsonData = (await res.json()) as Record<string, unknown>;
+        }
+      } catch (err) {
+        console.warn('[DownloadPage] version.json fetch failed:', err);
+      }
 
+      try {
+        const ghRes = await fetch(`${GITHUB_LATEST_RELEASE_API}?t=${cacheBust}`, {
+          method: 'GET',
+          cache: 'no-store',
+          headers: { Accept: 'application/vnd.github+json' },
+          signal: controller.signal,
+        });
+        if (ghRes.ok) {
+          const gh = (await ghRes.json()) as {
+            tag_name?: string;
+            body?: string;
+            html_url?: string;
+            assets?: Array<{ name?: string; browser_download_url?: string }>;
+          };
+          if (!active) return;
+
+          const tagVersion = (gh.tag_name || '').trim().replace(/^v/i, '');
+          const apkAsset = (gh.assets || []).find(
+            (a) =>
+              typeof a.name === 'string' &&
+              a.name.toLowerCase().endsWith('.apk') &&
+              typeof a.browser_download_url === 'string' &&
+              isSafeHttpUrl(a.browser_download_url)
+          );
+          const ghNotes =
+            typeof gh.body === 'string'
+              ? gh.body
+                  .split(/\r?\n/)
+                  .map((line) => line.replace(/^[-*•]\s*/, '').trim())
+                  .filter(Boolean)
+                  .slice(0, 10)
+              : [];
+          const fallbackCode =
+            typeof versionJsonData?.versionCode === 'number' &&
+            Number.isFinite(versionJsonData.versionCode)
+              ? Math.floor(versionJsonData.versionCode)
+              : 11;
+          const fallbackSha =
+            typeof versionJsonData?.sha256 === 'string' && versionJsonData.sha256.trim()
+              ? versionJsonData.sha256.trim()
+              : null;
+
+          const resolvedUrl =
+            apkAsset?.browser_download_url ||
+            (typeof versionJsonData?.apkUrl === 'string' &&
+            isSafeHttpUrl(versionJsonData.apkUrl.trim())
+              ? versionJsonData.apkUrl.trim()
+              : gh.html_url || FALLBACK_RELEASE_URL);
+
+          setManifest({
+            versionCode: fallbackCode,
+            versionName:
+              tagVersion ||
+              (typeof versionJsonData?.versionName === 'string' &&
+              versionJsonData.versionName.trim()
+                ? versionJsonData.versionName.trim()
+                : '1.3.5'),
+            apkUrl: resolvedUrl,
+            notes:
+              ghNotes.length > 0
+                ? ghNotes
+                : Array.isArray(versionJsonData?.notes)
+                  ? versionJsonData.notes.filter(
+                      (n): n is string => typeof n === 'string' && Boolean(n.trim())
+                    )
+                  : [],
+            mandatory: Boolean(versionJsonData?.mandatory),
+            sha256: fallbackSha,
+          });
+          setUsingFallback(resolvedUrl === FALLBACK_RELEASE_URL);
+          return;
+        }
+        console.warn(`[DownloadPage] GitHub Releases API HTTP ${ghRes.status}`);
+      } catch (err) {
+        console.warn('[DownloadPage] GitHub Releases API fetch failed:', err);
+      }
+
+      if (!active) return;
+      if (versionJsonData) {
         const apkUrl =
-          typeof raw.apkUrl === 'string' && isSafeHttpUrl(raw.apkUrl.trim())
-            ? raw.apkUrl.trim()
+          typeof versionJsonData.apkUrl === 'string' &&
+          isSafeHttpUrl(versionJsonData.apkUrl.trim())
+            ? versionJsonData.apkUrl.trim()
             : FALLBACK_RELEASE_URL;
-        const versionName =
-          typeof raw.versionName === 'string' && raw.versionName.trim()
-            ? raw.versionName.trim()
-            : '1.0.0';
-        const versionCode =
-          typeof raw.versionCode === 'number' && Number.isFinite(raw.versionCode)
-            ? Math.floor(raw.versionCode)
-            : 1;
-        const notes = Array.isArray(raw.notes)
-          ? raw.notes.filter((n): n is string => typeof n === 'string' && Boolean(n.trim()))
-          : [];
-        const sha256 =
-          typeof raw.sha256 === 'string' && raw.sha256.trim() ? raw.sha256.trim() : null;
-
         setManifest({
-          versionCode,
-          versionName,
+          versionCode:
+            typeof versionJsonData.versionCode === 'number' &&
+            Number.isFinite(versionJsonData.versionCode)
+              ? Math.floor(versionJsonData.versionCode)
+              : 11,
+          versionName:
+            typeof versionJsonData.versionName === 'string' &&
+            versionJsonData.versionName.trim()
+              ? versionJsonData.versionName.trim()
+              : '1.3.5',
           apkUrl,
-          notes,
-          mandatory: Boolean(raw.mandatory),
-          sha256,
+          notes: Array.isArray(versionJsonData.notes)
+            ? versionJsonData.notes.filter(
+                (n): n is string => typeof n === 'string' && Boolean(n.trim())
+              )
+            : [],
+          mandatory: Boolean(versionJsonData.mandatory),
+          sha256:
+            typeof versionJsonData.sha256 === 'string' && versionJsonData.sha256.trim()
+              ? versionJsonData.sha256.trim()
+              : null,
         });
         setUsingFallback(apkUrl === FALLBACK_RELEASE_URL);
-      })
-      .catch(() => {
-        if (active) setUsingFallback(true);
-      })
-      .finally(() => {
-        clearTimeout(timer);
-        if (active) setLoading(false);
-      });
+      } else {
+        setUsingFallback(true);
+      }
+    };
+
+    void loadRelease().finally(() => {
+      clearTimeout(timer);
+      if (active) setLoading(false);
+    });
 
     return () => {
       active = false;

@@ -1,6 +1,7 @@
 import { App } from '@capacitor/app';
 import { Browser } from '@capacitor/browser';
 import { Capacitor } from '@capacitor/core';
+import { downloadAndInstallNativeApk } from './nativeMedia';
 
 /**
  * APK Release & Update Flow (GitHub Releases + version.json):
@@ -332,12 +333,27 @@ export async function checkForAppUpdate(options?: {
 export async function openExternalApkUrl(url: string): Promise<boolean> {
   if (!isSafeHttpUrl(url)) return false;
 
+  if (Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android') {
+    try {
+      const started = await downloadAndInstallNativeApk(url);
+      if (started) return true;
+    } catch (err) {
+      console.warn(
+        '[appUpdate] Native APK download/install failed, falling back to browser:',
+        err instanceof Error ? err.message : String(err)
+      );
+    }
+  }
+
   if (Capacitor.isNativePlatform()) {
     try {
       await Browser.open({ url });
       return true;
-    } catch {
-      // Fall through to window.open if the Browser plugin is unavailable
+    } catch (err) {
+      console.warn(
+        '[appUpdate] Browser.open failed:',
+        err instanceof Error ? err.message : String(err)
+      );
     }
   }
 

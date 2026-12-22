@@ -137,6 +137,7 @@ public class MediaPlaybackService extends Service {
     private float currentSpeed = 1.0f;
     private boolean isForeground = false;
     private boolean usingNativeEngine = false;
+    private boolean stopPlaybackRequested = false;
 
     private Runnable sleepTimerRunnable = null;
     private boolean sleepAfterTrack = false;
@@ -414,6 +415,7 @@ public class MediaPlaybackService extends Service {
                 setSleepTimer(minutes, endOfTrack);
                 break;
             case ACTION_STOP:
+                stopPlaybackRequested = true;
                 stopAndRelease();
                 stopSelf();
                 return START_NOT_STICKY;
@@ -835,28 +837,34 @@ public class MediaPlaybackService extends Service {
     @Override
     public void onTaskRemoved(Intent rootIntent) {
         persistSession();
-        stopAndRelease();
-        stopSelf();
+        if (stopPlaybackRequested) {
+            stopAndRelease();
+            stopSelf();
+        }
         super.onTaskRemoved(rootIntent);
     }
 
     @Override
     public void onDestroy() {
         instanceRef = new WeakReference<>(null);
-        stopAndRelease();
-        if (loudnessEnhancer != null) {
-            loudnessEnhancer.release();
-            loudnessEnhancer = null;
+        if (stopPlaybackRequested) {
+            stopAndRelease();
+            if (loudnessEnhancer != null) {
+                loudnessEnhancer.release();
+                loudnessEnhancer = null;
+            }
+            if (exoPlayer != null) {
+                exoPlayer.release();
+                exoPlayer = null;
+            }
+            if (mediaSession != null) {
+                mediaSession.release();
+                mediaSession = null;
+            }
+            artworkExecutor.shutdownNow();
+        } else {
+            persistSession();
         }
-        if (exoPlayer != null) {
-            exoPlayer.release();
-            exoPlayer = null;
-        }
-        if (mediaSession != null) {
-            mediaSession.release();
-            mediaSession = null;
-        }
-        artworkExecutor.shutdownNow();
         super.onDestroy();
     }
 
