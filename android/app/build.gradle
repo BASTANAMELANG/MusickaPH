@@ -1,12 +1,3 @@
-apply plugin: 'com.android.application'
-
-def androidxAppCompatVersion = rootProject.ext.androidxAppCompatVersion
-def androidxCoordinatorLayoutVersion = rootProject.ext.androidxCoordinatorLayoutVersion
-def coreSplashScreenVersion = rootProject.ext.coreSplashScreenVersion
-def junitVersion = rootProject.ext.junitVersion
-def androidxJunitVersion = rootProject.ext.androidxJunitVersion
-def androidxEspressoCoreVersion = rootProject.ext.androidxEspressoCoreVersion
-
 android {
     namespace = "com.musickaph.app"
     compileSdk = rootProject.ext.compileSdkVersion
@@ -26,9 +17,11 @@ android {
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
     }
-    applicationVariants.all { variant ->
-        variant.outputs.all { output ->
-            output.outputFileName = "MusickaPH-v${variant.versionName}.apk"
-        }
+}
+
+android.applicationVariants.all { variant ->
+    variant.outputs.all { output ->
+        def versionName = variant.versionName ?: "1.1.0"
+        outputFileName = "MusickaPH-v${versionName}-${variant.buildType.name}.apk"
     }
 }
