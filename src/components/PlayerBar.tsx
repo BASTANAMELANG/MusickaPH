@@ -109,6 +109,26 @@ export function PlayerBar({
             paddingLeft: 'calc(12px + env(safe-area-inset-left, 0px))',
             paddingRight: 'calc(12px + env(safe-area-inset-right, 0px))',
           }}
+          onTouchStart={(e) => {
+            const t = e.touches[0];
+            if (!t || t.clientX < 32 || t.clientX > window.innerWidth - 32) {
+              (e.currentTarget as HTMLDivElement).dataset.swipeX = '';
+              return;
+            }
+            (e.currentTarget as HTMLDivElement).dataset.swipeX = String(t.clientX);
+          }}
+          onTouchEnd={(e) => {
+            const raw = (e.currentTarget as HTMLDivElement).dataset.swipeX;
+            (e.currentTarget as HTMLDivElement).dataset.swipeX = '';
+            const startX = raw ? Number(raw) : NaN;
+            const endX = e.changedTouches[0]?.clientX;
+            if (!Number.isFinite(startX) || typeof endX !== 'number') return;
+            const dx = endX - startX;
+            if (Math.abs(dx) > 56) {
+              if (dx < 0) onNext();
+              else onPrev();
+            }
+          }}
         >
           {/* Full-width top hairline progress indicator */}
           <div className="pointer-events-none absolute top-0 left-0 right-0 h-[2px] bg-[#332A24]">

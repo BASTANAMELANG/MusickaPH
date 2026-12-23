@@ -1,7 +1,7 @@
 import { Browser } from '@capacitor/browser';
 import { Capacitor } from '@capacitor/core';
 
-export type AuthProvider = 'google' | 'facebook' | 'email' | 'guest';
+export type AuthProvider = 'google' | 'email' | 'guest';
 
 export interface AuthSession {
   provider: AuthProvider;
@@ -31,7 +31,6 @@ const PRODUCTION_FALLBACK_REDIRECT_URL = 'https://musicka-ph.vercel.app/';
 // Note: client-side OAuth intentionally uses only the public Client ID / App ID (no client secrets).
 export const OAUTH_ENV = {
   googleClientId: (import.meta.env.VITE_GOOGLE_CLIENT_ID || '').trim(),
-  facebookAppId: (import.meta.env.VITE_FACEBOOK_APP_ID || '').trim(),
   redirectUrl: (import.meta.env.VITE_OAUTH_REDIRECT_URL || '').trim(),
   supabaseUrl: (import.meta.env.VITE_SUPABASE_URL || '').trim(),
   supabaseAnonKey: (import.meta.env.VITE_SUPABASE_ANON_KEY || '').trim(),
@@ -361,31 +360,6 @@ export async function handleGoogleOAuthCallback(
   } finally {
     clearTimeout(timeoutId);
   }
-}
-
-/**
- * Placeholder hook for Facebook OAuth sign-in.
- * Wire this to Supabase (`supabase.auth.signInWithOAuth({ provider: 'facebook', options: { redirectTo } })`),
- * Firebase Auth, or a native Capacitor Facebook login plugin on Android.
- */
-export async function signInWithFacebook(): Promise<AuthActionResult> {
-  await delay(450);
-
-  const hasSupabase = Boolean(OAUTH_ENV.supabaseUrl && OAUTH_ENV.supabaseAnonKey);
-  if (!OAUTH_ENV.facebookAppId && !hasSupabase) {
-    return {
-      ok: false,
-      providerConfigured: false,
-      error:
-        'Facebook Login is not configured yet. Set VITE_FACEBOOK_APP_ID (or Supabase OAuth keys) and VITE_OAUTH_REDIRECT_URL to enable live sign-in.',
-    };
-  }
-
-  return {
-    ok: false,
-    providerConfigured: true,
-    error: `Facebook OAuth config detected. Connect the redirect handler to ${getDefaultOAuthRedirectUrl()} to complete sign-in.`,
-  };
 }
 
 /**

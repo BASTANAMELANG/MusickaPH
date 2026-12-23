@@ -406,7 +406,7 @@ export function SettingsModal({
                 </button>
               )}
 
-              {onOpenShortcuts && (
+              {onOpenShortcuts && !appVersion.isNative && (
                 <button
                   type="button"
                   onClick={() => {
@@ -607,10 +607,10 @@ export function SettingsModal({
                         ? authSession.displayName || authSession.email || 'Signed in'
                         : 'Guest Listener'}
                     </div>
-                    <div className="text-xs text-[#B5A89B] truncate">
+                    <div className="text-xs text-[#B5A89B] leading-snug">
                       {authSession && authSession.provider !== 'guest'
                         ? `Connected via ${authSession.provider}`
-                        : 'Sign in with Google or Facebook'}
+                        : 'Sign in with Google'}
                     </div>
                   </div>
                 </div>
@@ -654,7 +654,7 @@ export function SettingsModal({
                 </div>
               </div>
 
-              {/* Clean Follow @musikaph Instagram Section */}
+              {/* Clean Follow @musickaph Instagram Section */}
               <div className="rounded-[6px] bg-[#1F1A17] border border-[#332A24] p-5 space-y-4">
                 <div className="flex items-start gap-3.5">
                   <div className="w-11 h-11 rounded-[6px] bg-[#E05A47]/15 border border-[#E05A47]/35 flex items-center justify-center text-[#E05A47] shrink-0">
@@ -662,7 +662,7 @@ export function SettingsModal({
                   </div>
                   <div className="min-w-0">
                     <h3 className="font-display text-base font-bold text-[#F5EFE6]">
-                      Follow @musikaph
+                      Follow @musickaph
                     </h3>
                     <p className="text-xs text-[#B5A89B] mt-1 leading-relaxed">
                       Stay updated on new MusickaPH features, Android APK releases, and beta announcements on Instagram.
@@ -677,11 +677,11 @@ export function SettingsModal({
                   href="https://www.instagram.com/musickaph/"
                   target="_blank"
                   rel="noopener noreferrer"
-                  aria-label="Follow @musikaph on Instagram"
+                  aria-label="Follow @musickaph on Instagram"
                   className="w-full px-5 py-3 rounded-[6px] bg-[#E05A47] hover:bg-[#EA6B58] text-[#14110F] text-sm font-bold inline-flex items-center justify-center gap-2 transition-colors"
                 >
                   <Instagram size={15} />
-                  <span>Follow @musikaph on Instagram</span>
+                  <span>Follow @musickaph on Instagram</span>
                   <ExternalLink size={13} className="opacity-75" />
                 </a>
               </div>
@@ -696,11 +696,11 @@ export function SettingsModal({
             href="https://www.instagram.com/musickaph/"
             target="_blank"
             rel="noopener noreferrer"
-            aria-label="Follow @musikaph on Instagram"
+            aria-label="Follow @musickaph on Instagram"
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[6px] bg-[#1F1A17] hover:bg-[#2A231F] border border-[#332A24] text-xs font-medium text-[#F5EFE6] transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E05A47]/60"
           >
             <Instagram size={14} className="text-[#E05A47]" />
-            <span>@musikaph</span>
+            <span>@musickaph</span>
             <ExternalLink size={11} className="text-[#B5A89B]" />
           </a>
         </div>

@@ -1242,11 +1242,11 @@ export function HomeView({
           href="https://www.instagram.com/musickaph/"
           target="_blank"
           rel="noopener noreferrer"
-          aria-label="Follow @musikaph on Instagram"
+          aria-label="Follow @musickaph on Instagram"
           className="inline-flex items-center gap-2 px-3 py-1.5 rounded-[6px] bg-[#1F1A17] hover:bg-[#2A231F] border border-[#332A24] text-xs font-medium text-[#B5A89B] hover:text-[#F5EFE6] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E05A47]/60"
         >
           <Instagram size={13} className="text-[#E05A47]" />
-          <span>@musikaph</span>
+          <span>@musickaph</span>
         </a>
       </footer>
     </div>

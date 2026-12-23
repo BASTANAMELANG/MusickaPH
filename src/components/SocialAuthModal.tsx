@@ -5,11 +5,10 @@ import {
   type AuthSession,
   continueAsGuest,
   signInWithEmailPassword,
-  signInWithFacebook,
   signInWithGoogle,
 } from '../services/auth';
 
-type ActiveAuthAction = 'google' | 'facebook' | 'email' | null;
+type ActiveAuthAction = 'google' | 'email' | null;
 
 interface SocialAuthModalProps {
   open: boolean;
@@ -38,18 +37,6 @@ function GoogleIcon() {
       <path
         fill="#FBBC05"
         d="M12 6.07c1.5 0 2.84.52 3.9 1.53l2.92-2.92C17.05 3.03 14.74 2 12 2a10 10 0 00-9.11 5.63l3.41 2.64c.8-2.41 3.05-4.2 5.7-4.2z"
-      />
-    </svg>
-  );
-}
-
-function FacebookIcon() {
-  return (
-    <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" className="shrink-0">
-      <circle cx="12" cy="12" r="10" fill="#1877F2" />
-      <path
-        fill="#FFFFFF"
-        d="M13.38 19v-6.38h2.14l.32-2.49h-2.46V8.54c0-.72.2-1.21 1.24-1.21h1.32V5.1a17.6 17.6 0 00-1.92-.1c-1.9 0-3.2 1.16-3.2 3.29v1.84H8.67v2.49h2.15V19h2.56z"
       />
     </svg>
   );
@@ -131,20 +118,6 @@ export function SocialAuthModal({
     }
   };
 
-  const handleFacebook = async () => {
-    setActiveAction('facebook');
-    setErrorMessage(null);
-    setStatusMessage(null);
-    try {
-      const result = await signInWithFacebook();
-      applyAuthResult(result, 'Signed in with Facebook.');
-    } catch {
-      setErrorMessage('Facebook login failed. Please try again.');
-    } finally {
-      setActiveAction(null);
-    }
-  };
-
   const handleEmailSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setActiveAction('email');
@@ -207,7 +180,7 @@ export function SocialAuthModal({
           </div>
         </div>
 
-        {/* Social Auth Actions */}
+        {/* Google Sign-In Action */}
         <div className="space-y-2.5">
           <button
             type="button"
@@ -221,22 +194,6 @@ export function SocialAuthModal({
               <GoogleIcon />
             )}
             <span>{activeAction === 'google' ? 'Connecting Google...' : 'Continue with Google'}</span>
-          </button>
-
-          <button
-            type="button"
-            disabled={isBusy}
-            onClick={() => void handleFacebook()}
-            className="w-full py-3 px-4 rounded-[6px] bg-[#14110F] hover:bg-[#28211D] disabled:opacity-60 border border-[#332A24] hover:border-[#E05A47]/50 text-sm font-semibold text-[#F5EFE6] flex items-center justify-center gap-3 transition-colors"
-          >
-            {activeAction === 'facebook' ? (
-              <Loader2 size={17} className="animate-spin text-[#E05A47]" />
-            ) : (
-              <FacebookIcon />
-            )}
-            <span>
-              {activeAction === 'facebook' ? 'Connecting Facebook...' : 'Continue with Facebook'}
-            </span>
           </button>
         </div>
 
