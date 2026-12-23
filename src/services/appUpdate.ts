@@ -62,8 +62,17 @@ function parseReleaseNotes(body?: string): string[] {
   if (!body || typeof body !== 'string') return [];
   return body
     .split(/\r?\n/)
-    .map((line) => line.replace(/^[-*•]\s*/, '').trim())
-    .filter(Boolean)
+    .map((line) =>
+      line
+        .replace(/^#+\s*/, '')
+        .replace(/^[-*•]\s*/, '')
+        .replace(/\*\*([^*]+)\*\*/g, '$1')
+        .replace(/`([^`]+)`/g, '$1')
+        .replace(/\s*\([0-9a-f]{7,40}\)\s*/gi, ' ')
+        .replace(/\s+/g, ' ')
+        .trim()
+    )
+    .filter((line) => Boolean(line) && !/^(full changelog|sha-?256|checksum|commit)\b/i.test(line))
     .slice(0, 8);
 }
 

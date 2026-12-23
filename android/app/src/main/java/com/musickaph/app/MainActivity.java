@@ -43,6 +43,9 @@ public class MainActivity extends BridgeActivity {
             webView.setOverScrollMode(View.OVER_SCROLL_NEVER);
             WebSettings settings = webView.getSettings();
             settings.setDomStorageEnabled(true);
+            settings.setSupportZoom(false);
+            settings.setBuiltInZoomControls(false);
+            settings.setDisplayZoomControls(false);
             CookieManager.getInstance().setAcceptCookie(true);
             WebView.setWebContentsDebuggingEnabled(false);
         }

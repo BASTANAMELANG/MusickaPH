@@ -125,6 +125,11 @@ export function PlayerBar({
             if (!Number.isFinite(startX) || typeof endX !== 'number') return;
             const dx = endX - startX;
             if (Math.abs(dx) > 56) {
+              try {
+                navigator.vibrate?.(12);
+              } catch {
+                // Ignore unsupported vibration API
+              }
               if (dx < 0) onNext();
               else onPrev();
             }

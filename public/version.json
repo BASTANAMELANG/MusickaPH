@@ -1,12 +1,12 @@
 {
-  "versionCode": 16,
-  "versionName": "2.0.0a",
-  "apkUrl": "https://github.com/BASTANAMELANG/MusickaPH/releases/download/v2.0.0a/MusickaPH-v2.0.0a.apk",
+  "versionCode": 17,
+  "versionName": "2.0.0b",
+  "apkUrl": "https://github.com/BASTANAMELANG/MusickaPH/releases/download/v2.0.0b/MusickaPH-v2.0.0b.apk",
   "notes": [
-    "Removed Facebook login; streamlined Google Sign-In.",
-    "Fixed status bar icon contrast (white icons on dark background).",
-    "Fixed @musickaph Instagram handle and Guest Listener card layout.",
-    "Added WebView hardening, double-tap back to minimize, and mini-player swipe gestures."
+    "Improved Google Sign-In return flow with musickaph://auth-callback deep link.",
+    "Cleaner What's New release notes formatting and disabled WebView zoom.",
+    "Added subtle haptic feedback on mini-player swipe Next/Prev.",
+    "Preserved background Media3/MediaSession playback and lockscreen controls."
   ],
   "mandatory": true,
   "forceUpdate": true,
