@@ -21,6 +21,14 @@
     letter-spacing: 0.005em;
     color-scheme: dark;
     touch-action: auto;
+    -webkit-tap-highlight-color: transparent;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+
+  input, textarea, [contenteditable="true"], .lyrics-list, .select-text {
+    -webkit-user-select: text;
+    user-select: text;
   }
 
   h1, h2, h3, .font-display {
