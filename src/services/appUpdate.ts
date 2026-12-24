@@ -86,6 +86,7 @@ export interface AppUpdateManifest {
   versionCode: number;
   versionName: string;
   apkUrl: string;
+  downloadPageUrl?: string;
   notes: string[];
   mandatory: boolean;
   forceUpdate: boolean;
@@ -186,10 +187,16 @@ export function parseUpdateManifest(raw: unknown): AppUpdateManifest | null {
       : undefined;
   const mandatory = forceUpdate;
 
+  const rawDownloadPageUrl =
+    typeof candidate.downloadPageUrl === 'string' ? candidate.downloadPageUrl.trim() : '';
+  const downloadPageUrl =
+    rawDownloadPageUrl && isSafeHttpUrl(rawDownloadPageUrl) ? rawDownloadPageUrl : undefined;
+
   return {
     versionCode: Math.floor(versionCode),
     versionName,
     apkUrl,
+    downloadPageUrl,
     notes,
     mandatory,
     forceUpdate,

@@ -51,6 +51,8 @@ function isSafeHttpUrl(rawUrl: string): boolean {
   }
 }
 
+const DEFAULT_SHA256 = '0538C268ADE96F4C83A42858395F8611CD2C907B9DE7C94E4812171A503229BB';
+
 interface DownloadPageProps {
   onBackToApp: () => void;
 }
@@ -58,12 +60,12 @@ interface DownloadPageProps {
 export function DownloadPage({ onBackToApp }: DownloadPageProps) {
   const platform = useMemo(() => detectPlatform(), []);
   const [manifest, setManifest] = useState<VersionManifest>({
-    versionCode: 11,
-    versionName: '1.3.5',
+    versionCode: 18,
+    versionName: '2.2.0',
     apkUrl: FALLBACK_RELEASE_URL,
     notes: [],
     mandatory: false,
-    sha256: null,
+    sha256: DEFAULT_SHA256,
   });
   const [loading, setLoading] = useState(true);
   const [usingFallback, setUsingFallback] = useState(false);
@@ -407,20 +409,19 @@ export function DownloadPage({ onBackToApp }: DownloadPageProps) {
           </section>
         )}
 
-        {/* Android Sideload Guide */}
+        {/* Android Sideload & Upgrade Guide */}
         <section className="rounded-3xl bg-[#121212] border border-white/[0.07] p-6 space-y-4">
           <div className="flex items-center gap-2.5">
             <ShieldCheck size={18} className="text-amber-300 shrink-0" />
             <h2 className="font-display text-base font-bold text-white">
-              How to install on Android (sideload guide)
+              Upgrading from v2.0.0b? Follow these 3 steps
             </h2>
           </div>
           <ol className="space-y-3 text-sm text-zinc-300">
             {[
-              'Tap "Download Android APK" above to save the APK file.',
-              'Open the downloaded file from your browser or Files app.',
-              'If prompted, allow your browser/Files app to "Install unknown apps".',
-              'Tap Install, then open MusickaPH and allow notifications for lockscreen controls.',
+              'Back up your playlists and favorites in Settings → Storage → Export JSON.',
+              'Uninstall the older MusickaPH v2.0.0b app (avoids signature mismatch errors).',
+              'Download and install MusickaPH-v2.2.0.apk, then restore your backup in Settings → Storage → Import JSON.',
             ].map((step, i) => (
               <li key={step} className="flex items-start gap-3">
                 <span className="w-6 h-6 rounded-full bg-white/[0.08] border border-white/[0.1] text-white text-xs font-bold flex items-center justify-center shrink-0 mt-0.5 font-mono-num">

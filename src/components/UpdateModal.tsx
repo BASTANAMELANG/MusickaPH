@@ -25,7 +25,8 @@ export function UpdateModal({
   const handleDownload = async () => {
     setOpening(true);
     try {
-      await openExternalApkUrl(manifest.apkUrl);
+      const targetUrl = manifest.downloadPageUrl || manifest.apkUrl;
+      await openExternalApkUrl(targetUrl);
     } finally {
       setOpening(false);
     }

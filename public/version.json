@@ -2,6 +2,8 @@
   "versionCode": 18,
   "versionName": "2.2.0",
   "apkUrl": "https://github.com/BASTANAMELANG/MusickaPH/releases/download/v2.2.0/MusickaPH-v2.2.0.apk",
+  "downloadPageUrl": "https://musicka-ph.vercel.app/download",
+  "sha256": "0538C268ADE96F4C83A42858395F8611CD2C907B9DE7C94E4812171A503229BB",
   "notes": [
     "Improved Google Sign-In return flow with musickaph://auth-callback deep link.",
     "Cleaner What's New release notes formatting and disabled WebView zoom.",
