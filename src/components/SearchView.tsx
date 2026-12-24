@@ -68,6 +68,16 @@ function segmentToSource(segment: SearchSegment): SearchSourceFilter {
   return 'all';
 }
 
+function normalizeSearchText(value: string): string {
+  return value
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[-_]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 export function SearchView({
   currentTrackId,
   isPlaying,
@@ -141,13 +151,13 @@ export function SearchView({
     }
 
     if (segment === 'library') {
-      const lower = trimmed.toLowerCase();
+      const normQuery = normalizeSearchText(trimmed);
       const matched = libraryPool.filter(
         (t) =>
-          t.title.toLowerCase().includes(lower) ||
-          t.artist.toLowerCase().includes(lower) ||
-          (t.album || '').toLowerCase().includes(lower) ||
-          (t.genre || '').toLowerCase().includes(lower)
+          normalizeSearchText(t.title).includes(normQuery) ||
+          normalizeSearchText(t.artist).includes(normQuery) ||
+          normalizeSearchText(t.album || '').includes(normQuery) ||
+          normalizeSearchText(t.genre || '').includes(normQuery)
       );
       setResults(matched);
       setIsLive(true);

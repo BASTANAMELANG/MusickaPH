@@ -703,7 +703,12 @@ export function useAudioPlayer(options: UseAudioPlayerOptions = {}) {
               return;
             }
             const existingIds = new Set(queueRef.current.map((t) => t.track_id));
-            const uniqueFresh = freshTracks.filter((t) => !existingIds.has(t.track_id));
+            const uniqueFresh = freshTracks.filter(
+              (t) =>
+                !existingIds.has(t.track_id) &&
+                (!t.duration || t.duration > 35) &&
+                !/preview/i.test(t.stream_url || '')
+            );
             if (uniqueFresh.length === 0) {
               setIsPlaying(false);
               setIsBuffering(false);
@@ -1165,13 +1170,17 @@ export function useAudioPlayer(options: UseAudioPlayerOptions = {}) {
   const playQueue = useCallback(
     (tracks: Track[], startIndex = 0, enableShuffle = false) => {
       if (tracks.length === 0) return;
+      const fullTracks = tracks.filter(
+        (t) => (!t.duration || t.duration > 35) && !/preview/i.test(t.stream_url || '')
+      );
+      const effectiveList = fullTracks.length > 0 ? fullTracks : tracks;
       setShuffle(enableShuffle);
       const chosenIdx = enableShuffle
-        ? Math.floor(Math.random() * tracks.length)
-        : Math.max(0, Math.min(startIndex, tracks.length - 1));
-      setQueue(tracks);
-      queueRef.current = tracks;
-      playIndex(chosenIdx, tracks);
+        ? Math.floor(Math.random() * effectiveList.length)
+        : Math.max(0, Math.min(startIndex, effectiveList.length - 1));
+      setQueue(effectiveList);
+      queueRef.current = effectiveList;
+      playIndex(chosenIdx, effectiveList);
     },
     [playIndex]
   );
