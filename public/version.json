@@ -1,14 +1,11 @@
-{
-  "versionCode": 18,
-  "versionName": "2.2.0",
-  "apkUrl": "https://github.com/BASTANAMELANG/MusickaPH/releases/download/v2.2.0/MusickaPH-v2.2.0.apk",
+﻿{
+  "versionCode": 17,
+  "versionName": "2.0.0b",
+  "apkUrl": "https://github.com/BASTANAMELANG/MusickaPH/releases/download/v2.0.0b/MusickaPH-v2.0.0b.apk",
   "notes": [
-    "Improved Google Sign-In return flow with musickaph://auth-callback deep link.",
-    "Cleaner What's New release notes formatting and disabled WebView zoom.",
-    "Added subtle haptic feedback on mini-player swipe Next/Prev.",
-    "Preserved background Media3/MediaSession playback and lockscreen controls."
+    "Current stable release."
   ],
-  "mandatory": true,
-  "forceUpdate": true,
-  "minVersionCode": 18
+  "mandatory": false,
+  "forceUpdate": false,
+  "minVersionCode": 17
 }
