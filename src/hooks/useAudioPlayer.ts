@@ -449,6 +449,11 @@ export function useAudioPlayer(options: UseAudioPlayerOptions = {}) {
             }
             if (candidate.isPreview && previewNotifiedSessionRef.current !== sessionId) {
               previewNotifiedSessionRef.current = sessionId;
+              console.warn('[audio] 30s preview fallback', {
+                track_id: track.track_id,
+                source: candidate.source,
+                url: candidate.url,
+              });
               const reason =
                 musicSource.getLastResolveFailureReason() ||
                 'All full-length stream mirrors failed to load';
