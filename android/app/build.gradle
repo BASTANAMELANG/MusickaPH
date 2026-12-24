@@ -7,6 +7,16 @@ def junitVersion = rootProject.ext.junitVersion
 def androidxJunitVersion = rootProject.ext.androidxJunitVersion
 def androidxEspressoCoreVersion = rootProject.ext.androidxEspressoCoreVersion
 
+def localProperties = new Properties()
+def localPropertiesFile = rootProject.file('local.properties')
+if (localPropertiesFile.exists()) {
+    localPropertiesFile.withInputStream { localProperties.load(it) }
+}
+def releaseStoreFile = System.getenv('KEYSTORE_PATH') ?: localProperties.getProperty('RELEASE_STORE_FILE')
+def releaseStorePassword = System.getenv('KEYSTORE_PASSWORD') ?: localProperties.getProperty('RELEASE_STORE_PASSWORD')
+def releaseKeyAlias = System.getenv('KEY_ALIAS') ?: localProperties.getProperty('RELEASE_KEY_ALIAS')
+def releaseKeyPassword = System.getenv('KEY_PASSWORD') ?: localProperties.getProperty('RELEASE_KEY_PASSWORD')
+
 android {
     namespace = "com.musickaph.app"
     compileSdk = rootProject.ext.compileSdkVersion
@@ -22,8 +32,21 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    signingConfigs {
+        if (releaseStoreFile && releaseStorePassword && releaseKeyAlias && releaseKeyPassword && file(releaseStoreFile).exists()) {
+            release {
+                storeFile file(releaseStoreFile)
+                storePassword releaseStorePassword
+                keyAlias releaseKeyAlias
+                keyPassword releaseKeyPassword
+            }
+        }
+    }
     buildTypes {
         release {
+            if (signingConfigs.findByName('release') != null) {
+                signingConfig signingConfigs.release
+            }
             minifyEnabled true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }

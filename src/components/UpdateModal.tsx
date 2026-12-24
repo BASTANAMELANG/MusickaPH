@@ -89,6 +89,14 @@ export function UpdateModal({
             </div>
           )}
 
+          {/* Signature mismatch guidance */}
+          <div className="rounded-2xl bg-white/[0.04] border border-white/[0.08] px-3.5 py-2.5 text-[11px] text-zinc-300 leading-relaxed">
+            If Android shows a <span className="text-white font-semibold">signature mismatch</span>{' '}
+            or &ldquo;App not installed&rdquo;, export your playlists/favorites backup in{' '}
+            <span className="text-white font-medium">Settings → Storage</span>, uninstall the older{' '}
+            <span className="font-mono">v2.0.0b</span> APK, then install this update.
+          </div>
+
           {/* Force-update action only */}
           <div className="flex justify-end pt-1">
             <button
